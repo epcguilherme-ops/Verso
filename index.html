@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css?v=8">
+<link rel="stylesheet" href="app.css?v=9">
 </head>
 <body>
 <main id="setup" class="page" hidden>
@@ -40,8 +40,9 @@
     <button id="menuBtn" aria-label="Opções">⋯</button>
   </header>
   <nav id="tabs" role="tablist">
-    <button role="tab" data-tab="artists">Artistas</button><button role="tab" data-tab="albums">Álbuns</button><button role="tab" data-tab="songs">Músicas</button><button role="tab" data-tab="folders">Pastas</button>
+    <button role="tab" data-tab="home">Início</button><button role="tab" data-tab="artists">Artistas</button><button role="tab" data-tab="albums">Álbuns</button><button role="tab" data-tab="songs">Músicas</button><button role="tab" data-tab="folders">Pastas</button>
   </nav>
+  <div id="home" hidden></div>
   <div id="groupHead" hidden><button id="groupBack">← Voltar</button><h2 id="groupName"></h2></div>
   <section id="artHead" hidden>
     <div id="artBg"></div>
@@ -135,6 +136,6 @@
 
 <div id="toast" role="status"></div>
 <audio id="audio" preload="auto"></audio>
-<script src="core.js?v=8"></script><script src="app.js?v=8"></script>
+<script src="core.js?v=9"></script><script src="app.js?v=9"></script>
 </body>
 </html>
