@@ -75,7 +75,7 @@ function toTrack(f,path){
   const a=f.audio||{};let title=(a.title||'').trim(),artist=(a.artist||a.albumArtist||'').trim();
   if(!title){const n=base(f.name).replace(/^\d{1,3}\s*[-._]\s*/,'').replace(/^\d{2}\s+/,'').replace(/_/g,' ');const m=n.match(/^(.+?)\s+[-–]\s+(.+)$/);
     if(m){artist||=m[1].trim();title=m[2].trim()}else title=n.trim()}
-  return{id:f.id,name:f.name,tag:f.cTag||'',title,artist,aa:(a.albumArtist||'').trim(),album:(a.album||'').trim(),year:a.year||0,track:a.track||0,disc:a.disc||0,dur:a.duration?a.duration/1e3:0,folder:path,img:null,lrc:null};
+  return{id:f.id,name:f.name,tag:f.cTag||'',title,artist,aa:(a.albumArtist||'').trim(),album:(a.album||'').trim(),year:a.year||0,track:a.track||0,disc:a.disc||0,dur:a.duration?a.duration/1e3:0,folder:path,img:null,lrc:null,added:Date.parse(f.createdDateTime)||0};
 }
 // Capa salva na pasta do álbum (o Picard grava cover.jpg). Fotos soltas em pastas cheias de imagens são ignoradas.
 function coverFile(kids){

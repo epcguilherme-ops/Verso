@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id),audio=$('audio');
 const I={play:'M8 5v14l11-7z',pause:'M6 5h4v14H6zm8 0h4v14h-4z',prev:'M6 6h2v12H6zm3.5 6 8.5 6V6z',next:'M6 18l8.5-6L6 6zM16 6v12h2V6z',
  shuf:'M10.6 9.2 5.4 4 4 5.4l5.2 5.2zM14.5 4l2 2L4 18.6 5.4 20 18 7.5l2 2V4zm.3 9.4-1.4 1.4 3.1 3.1-2 2.1H20v-5.5l-2 2z',rep:'M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z'};
 const icon=(el,n)=>{el.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n]}"/></svg>`};
-const S={tracks:[],albums:new Map(),tab:'artists',artists:new Map(),arts:[],sort:LS.get('sort','artist'),stack:[],vis:[],limit:150,queue:[],order:[],pos:-1,shuffle:LS.get('shuffle',false),repeat:LS.get('repeat','off'),
+const S={tracks:[],albums:new Map(),tab:'home',artists:new Map(),arts:[],sort:LS.get('sort','artist'),stack:[],vis:[],limit:150,queue:[],order:[],pos:-1,shuffle:LS.get('shuffle',false),repeat:LS.get('repeat','off'),
  lyr:null,lines:[],cur:-1,follow:true,nextUrl:null,loadId:0,retry:0};
 const now=()=>S.queue[S.order[S.pos]];
 const fmt=s=>!isFinite(s)?'0:00':Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
@@ -111,6 +111,9 @@ function render(){
   const hit=s=>!q||norm(s).includes(q),songHit=t=>hit(t.title+' '+t.artist+' '+t.album);
   $('groupHead').hidden=!v||v.t==='artist';$('bar').hidden=v?.t==='album'||v?.t==='artist';$('albumHead').hidden=v?.t!=='album';$('groupName').textContent=v&&v.t==='folder'?v.k:'';
   $('artHead').hidden=v?.t!=='artist';if(v?.t==='artist')artHead(v.k);
+  if(v?.t==='decade')$('groupName').textContent=decade(v.k);
+  const atHome=!v&&S.tab==='home';$('home').hidden=!atHome;$('items').hidden=atHome;
+  if(atHome){$('bar').hidden=!scanning;$('more').hidden=true;$('sort').hidden=true;$('shuffleAll').hidden=true;S.vis=S.tracks;return home(q)}
   if(v?.t==='album'){
     const A=S.albums.get(v.k);if(!A){S.stack.pop();return render()}
     head(A);tracks=A.tracks.filter(songHit);
@@ -118,11 +121,12 @@ function render(){
   }else if(!v&&S.tab==='artists'){
     const ar=[...S.artists.values()].filter(R=>hit(R.name+' '+R.albums.map(A=>A.title).join(' '))).sort((a,b)=>C.compare(a.name,b.name));
     shelf=true;what='artistas';tracks=ar.flatMap(R=>R.albums.flatMap(A=>A.tracks));rows=ar.map(R=>()=>artistTile(R));
-  }else if(v?.t==='artist'||(!v&&S.tab==='albums')){
+  }else if(v?.t==='artist'||v?.t==='decade'||(!v&&S.tab==='albums')){
     let al=[...S.albums.values()];
-    if(v)al=al.filter(A=>A.artist===v.k||A.tracks.some(t=>t.artist===v.k)).sort((a,b)=>(a.year||9999)-(b.year||9999)||C.compare(a.title,b.title));else al.sort(SORT[S.sort]);
+    if(v?.t==='decade')al=al.filter(A=>A.year&&A.year-A.year%10===v.k).sort((a,b)=>a.year-b.year||C.compare(a.artist,b.artist));
+    else if(v)al=al.filter(A=>A.artist===v.k||A.tracks.some(t=>t.artist===v.k)).sort((a,b)=>(a.year||9999)-(b.year||9999)||C.compare(a.title,b.title));else al.sort(SORT[S.sort]);
     al=al.filter(A=>hit(A.title+' '+A.artist));shelf=true;what='álbuns';
-    tracks=al.flatMap(A=>v?A.tracks.filter(t=>t.artist===v.k||A.artist===v.k):A.tracks);
+    tracks=al.flatMap(A=>v?.t==='artist'?A.tracks.filter(t=>t.artist===v.k||A.artist===v.k):A.tracks);
     rows=al.map(A=>()=>tile(A));
   }else if(v?.t==='folder'){
     tracks=S.tracks.filter(t=>t.folder===v.k&&songHit(t)).sort((a,b)=>a.disc-b.disc||a.track-b.track);
@@ -175,7 +179,72 @@ $('shuffleAll').onclick=()=>{const l=S.vis;S.shuffle=true;LS.set('shuffle',true)
 $('menuBtn').onclick=()=>$('menu').showModal();
 $('menu').onclick=async e=>{const a=e.target.dataset.act;if(!a)return;$('menu').close();
   if(a==='rescan')rescan();if(a==='folder')pick();
-  if(a==='logout'){audio.pause();const c=LS.get('client');for(const k of ['tok','root','shuffle','repeat','auto'])LS.del(k);await DB.clear().catch(()=>{});LS.set('client',c);location.reload()}};
+  if(a==='logout'){audio.pause();const c=LS.get('client');for(const k of ['tok','root','shuffle','repeat','auto','hist','plays'])LS.del(k);await DB.clear().catch(()=>{});LS.set('client',c);location.reload()}};
+
+/* ---------- início ---------- */
+// Página de entrada: continuar de onde parou, tocados há pouco, artistas, novidades e sugestões do dia.
+const decade=d=>'Anos '+(d<2000?String(d).slice(2):d);
+function played(t){const A=S.albums.get(t.ak);if(!A)return;
+  LS.set('hist',[A.key,...LS.get('hist',[]).filter(k=>k!==A.key)].slice(0,30));
+  const p=LS.get('plays',{});p[A.artist]=(p[A.artist]||0)+1;LS.set('plays',p)}
+// Sorteio que muda uma vez por dia: as sugestões não pulam a cada toque.
+function daily(list,n,salt){const d=new Date();let s=Math.imul(d.getFullYear()*372+d.getMonth()*31+d.getDate(),2654435761)+salt>>>0;
+  const r=()=>(s=Math.imul(s,1664525)+1013904223>>>0)/4294967296,a=[...list];
+  for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a.slice(0,n)}
+const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
+function rail(title,items,more,cls){const s=el('section','rail'),h=el('div','rh');h.append(el('h2','',title));
+  if(more){const b=el('button','link','Ver tudo');b.onclick=more;h.append(b)}
+  const ul=el('ul','shelf scroll'+(cls?' '+cls:''));ul.append(...items);s.append(h,ul);return s}
+function goTab(t){S.tab=t;S.stack=[];S.limit=150;render();scrollTo(0,0)}
+function shuffled(l){if(!l.length)return;S.shuffle=true;LS.set('shuffle',true);modes();start(l,Math.floor(Math.random()*l.length))}
+let homeSig='';
+function home(q){
+  const box=$('home'),hist=LS.get('hist',[]),sig=[q,S.tracks.length,S.albums.size,ALB.year.size,hist.join(),now()?.ak,new Date().toDateString()].join('|');
+  if(sig===homeSig&&box.childElementCount)return;homeSig=sig;
+  const al=[...S.albums.values()],out=[];
+  if(q){ // busca: artistas, álbuns e músicas de uma vez
+    const hit=s=>norm(s).includes(q);
+    const ar=[...S.artists.values()].filter(R=>hit(R.name)).sort((a,b)=>C.compare(a.name,b.name));
+    const ab=al.filter(A=>hit(A.title+' '+A.artist)).sort(SORT.artist);
+    const sg=S.tracks.filter(t=>hit(t.title+' '+t.artist+' '+t.album));
+    if(ar.length)out.push(rail('Artistas',ar.slice(0,20).map(artistTile),ar.length>20&&(()=>goTab('artists')),'circle'));
+    if(ab.length)out.push(rail('Álbuns',ab.slice(0,30).map(tile),ab.length>30&&(()=>goTab('albums'))));
+    if(sg.length){const s=el('section','rail'),h=el('div','rh'),ul=el('ul','list');h.append(el('h2','',sg.length>1?sg.length+' músicas':'1 música'));
+      if(sg.length>40){const b=el('button','link','Ver todas');b.onclick=()=>goTab('songs');h.append(b)}
+      ul.append(...sg.slice(0,40).map((t,i)=>song(t,t.title,[t.artist,t.album].filter(Boolean).join(' · '),()=>start(sg,i),S.albums.get(t.ak))));s.append(h,ul);out.push(s)}
+    if(!out.length)out.push(el('p','empty','Nada encontrado para essa busca.'));
+    box.replaceChildren(...out);return;
+  }
+  const hr=new Date().getHours(),top=el('div','hi');
+  top.append(el('h1','',hr>=5&&hr<12?'Bom dia':hr>=12&&hr<18?'Boa tarde':'Boa noite'));
+  if(S.tracks.length)top.append(el('p','',[n2(S.artists.size,'artista','artistas'),n2(al.length,'álbum','álbuns'),n2(S.tracks.length,'música','músicas')].join(' · ')));
+  out.push(top);
+  if(!al.length){if(!scanning)out.push(el('p','empty','Nenhuma música nesta pasta. Toque em ⋯ para trocar de pasta.'));box.replaceChildren(...out);return}
+  // Destaque: o último álbum tocado, ou uma sugestão do dia.
+  const recent=hist.map(k=>S.albums.get(k)).filter(Boolean),H=recent[0]||daily(al,1,7)[0];
+  {const c=el('div','hero'),bg=cover(H,'blur'),art=cover(H),txt=el('div','ht'),b=el('button','play');
+    txt.append(el('small','',recent[0]?'Continuar ouvindo':'Sugestão de hoje'),el('b','',H.title),el('span','',[H.artist,H.year].filter(Boolean).join(' · ')));
+    icon(b,'play');b.append(' Tocar');b.onclick=e=>{e.stopPropagation();start(H.tracks,0)};txt.append(b);
+    c.append(bg,art,txt);c.onclick=()=>enter({t:'album',k:H.key});c.setAttribute('role','button');c.tabIndex=0;
+    c.onkeydown=e=>{if(e.key==='Enter')c.click()};out.push(c)}
+  {const a=el('div','quick'),s=el('button'),r=el('button');icon(s,'shuf');s.append(' Aleatório');s.onclick=()=>shuffled(S.tracks);
+    r.append('🎲 Me surpreenda');r.onclick=()=>enter({t:'album',k:al[Math.floor(Math.random()*al.length)].key});a.append(s,r);out.push(a)}
+  if(recent.length>1)out.push(rail('Tocados recentemente',recent.slice(0,15).map(tile)));
+  const plays=LS.get('plays',{}),real=[...S.artists.values()].filter(R=>R.name!=='Vários artistas'&&R.name!=='Artista desconhecido');
+  const fav=real.filter(R=>plays[R.name]).sort((a,b)=>plays[b.name]-plays[a.name]).slice(0,8);
+  const arts=[...fav,...daily(real.filter(R=>!fav.includes(R)),14-fav.length,3)];
+  if(arts.length)out.push(rail(fav.length?'Seus artistas':'Artistas para ouvir hoje',arts.map(artistTile),()=>goTab('artists'),'circle'));
+  if(al.some(A=>A.tracks.some(t=>t.added))){const ad=A=>Math.max(...A.tracks.map(t=>t.added||0));
+    out.push(rail('Adicionados recentemente',[...al].sort((a,b)=>ad(b)-ad(a)).slice(0,15).map(tile)))}
+  const seen=new Set(recent.slice(0,10));
+  out.push(rail('Para redescobrir',daily(al.filter(A=>!seen.has(A)&&A!==H),15,11).map(tile),()=>goTab('albums')));
+  const dec=new Map();for(const A of al)if(A.year){const d=A.year-A.year%10;dec.set(d,(dec.get(d)||0)+1)}
+  if(dec.size>1){const s=el('section','rail'),h=el('div','rh'),w=el('div','chips');h.append(el('h2','','Por década'));
+    for(const [d,n] of [...dec].sort((a,b)=>a[0]-b[0])){const b=el('button');b.append(el('b','',decade(d)),el('small','',n2(n,'álbum','álbuns')));
+      b.style.setProperty('--h',(d-1950)*23%360);b.onclick=()=>enter({t:'decade',k:d});w.append(b)}
+    s.append(h,w);out.push(s)}
+  box.replaceChildren(...out);
+}
 
 /* ---------- fotos dos artistas ---------- */
 // Busca uma vez por artista e guarda no aparelho. Só procura quando a foto aparece na tela.
@@ -287,7 +356,7 @@ function start(list,i){S.queue=list;makeOrder(i);openNow();load()}
 const peek=()=>S.pos+1<S.order.length?S.pos+1:S.repeat==='all'?0:-1;
 async function load(at=0){
   const t=now(),id=++S.loadId;if(!t)return;
-  paint(t);loadLyrics(t);
+  if(!at)played(t);paint(t);loadLyrics(t);
   try{
     const pre=S.nextUrl;S.nextUrl=null;
     // Com o link já pronto, a troca é imediata e o Android não derruba o áudio em segundo plano.
