@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css?v=7">
 </head>
 <body>
 <main id="setup" class="page" hidden>
@@ -65,17 +65,17 @@
 <button id="miniPlay" hidden aria-label="Tocar ou pausar"></button>
 
 <section id="now" hidden aria-label="Tocando agora">
-  <header><button id="closeNow" aria-label="Fechar">⌄</button>
-    <div id="nowTabs" role="tablist" aria-label="Mostrar"><button role="tab" data-v="art">Capa</button><button role="tab" data-v="lyr">Letra</button></div>
-    <button id="nowEd" aria-label="Editar música">✎</button></header>
-  <div id="nowArt" role="tabpanel">
-    <button id="bigCov" aria-label="Ver a letra"></button>
-    <div id="nowInfo"><h2 id="nowT"></h2><p id="nowA"></p><p id="nowAl"></p><p id="nowY"></p></div>
-  </div>
-  <div id="nowLyr" role="tabpanel">
-    <div id="lyrHead"><span id="nowCov"></span><div><b id="lyrT"></b><small id="lyrA"></small></div><button id="lyrBtn">Ajustar</button></div>
-    <div id="lyrics" tabindex="0" aria-label="Letra"></div>
-    <button id="follow" hidden>Voltar ao trecho atual</button>
+  <header><button id="closeNow" aria-label="Fechar">⌄</button><span class="sp"></span>
+    <button id="lyrBtn">Ajustar letra</button><button id="nowEd" aria-label="Editar música">✎</button></header>
+  <div id="nowBody">
+    <div id="nowArt">
+      <div id="bigCov"></div>
+      <div id="nowInfo"><p id="nowA"></p><h2 id="nowT"></h2><p id="nowAl"></p><p id="nowY"></p></div>
+    </div>
+    <div id="nowLyr">
+      <div id="lyrics" tabindex="0" aria-label="Letra"></div>
+      <button id="follow" hidden>Voltar ao trecho atual</button>
+    </div>
   </div>
   <footer>
     <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Posição na música">
@@ -132,6 +132,6 @@
 
 <div id="toast" role="status"></div>
 <audio id="audio" preload="auto"></audio>
-<script src="core.js"></script><script src="app.js"></script>
+<script src="core.js?v=7"></script><script src="app.js?v=7"></script>
 </body>
 </html>
