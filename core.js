@@ -134,6 +134,38 @@ async function wikiPhoto(name){
 const NOPHOTO=/^(v[aá]rios|various|artista desconhecido|unknown|diversos)/i;
 async function artistPhoto(name){if(NOPHOTO.test(name))return null;return await audioDb(name)||await wikiPhoto(name)}
 
+/* ---------- capa e ano do álbum ---------- */
+// Primeiro o TheAudioDB; se não achar, o MusicBrainz com as capas do Cover Art Archive (1 consulta por segundo).
+const albumName=s=>s.replace(/\s*[([][^)\]]*[)\]]\s*/g,' ').replace(/\s+/g,' ').trim()||s;
+async function adbAlbum(artist,album){
+  for(let n=0;n<3;n++){
+    const w=Math.max(0,adbNext-Date.now());adbNext=Math.max(Date.now(),adbNext)+2100;if(w)await sleep(w);
+    const r=await fetch('https://www.theaudiodb.com/api/v1/json/123/searchalbum.php?'+new URLSearchParams({s:artist,a:album}));
+    if(r.status===429){adbNext=Date.now()+3e4;continue}
+    if(r.status===404)return null;if(!r.ok)throw new Error('TheAudioDB '+r.status);
+    const l=(await r.json().catch(()=>null))?.album||[],a=l.find(x=>norm(x.strAlbum)===norm(album))||l[0];
+    if(!a)return null;
+    return{img:a.strAlbumThumb?a.strAlbumThumb+'/medium':null,year:+a.intYearReleased||0};
+  }
+  throw new Error('TheAudioDB ocupado');
+}
+let mbNext=0;
+async function mbAlbum(artist,album){
+  const w=Math.max(0,mbNext-Date.now());mbNext=Math.max(Date.now(),mbNext)+1200;if(w)await sleep(w);
+  const q=v=>'"'+v.replace(/[\\"]/g,' ')+'"';
+  const r=await fetch('https://musicbrainz.org/ws/2/release-group/?'+new URLSearchParams({query:'releasegroup:'+q(album)+(artist?' AND artist:'+q(artist):''),fmt:'json',limit:'5'}));
+  if(!r.ok)throw new Error('MusicBrainz '+r.status);
+  const g=((await r.json())['release-groups']||[]).find(x=>x.score>=90&&norm(x.title)===norm(album));
+  if(!g)return null;
+  return{img:'https://coverartarchive.org/release-group/'+g.id+'/front-500',year:+(g['first-release-date']||'').slice(0,4)||0};
+}
+async function albumOnline(artist,album){
+  if(NOPHOTO.test(artist||''))artist='';album=albumName(album);if(!album)return null;
+  let o=artist?await adbAlbum(artist,album).catch(e=>{console.warn(e);return null}):null;
+  if(!o?.img||!o.year){const m=await mbAlbum(artist,album).catch(e=>{if(!o)throw e;return null});if(m)o={img:o?.img||m.img,year:o?.year||m.year}}
+  return o&&(o.img||o.year)?o:null;
+}
+
 /* ---------- letras ---------- */
 function parseLrc(txt){
   const out=[];let off=0;
