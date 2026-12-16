@@ -70,7 +70,17 @@ function toTrack(f,path){
   const a=f.audio||{};let title=(a.title||'').trim(),artist=(a.artist||a.albumArtist||'').trim();
   if(!title){const n=base(f.name).replace(/^\d{1,3}\s*[-._]\s*/,'').replace(/^\d{2}\s+/,'').replace(/_/g,' ');const m=n.match(/^(.+?)\s+[-–]\s+(.+)$/);
     if(m){artist||=m[1].trim();title=m[2].trim()}else title=n.trim()}
-  return{id:f.id,title,artist,album:(a.album||'').trim(),track:a.track||0,disc:a.disc||0,dur:a.duration?a.duration/1e3:0,folder:path,lrc:null};
+  return{id:f.id,title,artist,aa:(a.albumArtist||'').trim(),album:(a.album||'').trim(),year:a.year||0,track:a.track||0,disc:a.disc||0,dur:a.duration?a.duration/1e3:0,folder:path,img:null,lrc:null};
+}
+// Capa salva na pasta do álbum (o Picard grava cover.jpg). Fotos soltas em pastas cheias de imagens são ignoradas.
+function coverFile(kids){
+  const im=kids.filter(k=>k.file&&/\.(jpe?g|png|webp)$/i.test(k.name));
+  return(im.find(k=>/^(cover|folder|front|capa|frente)\b/i.test(k.name))||im.find(k=>/albumart.*large|^album/i.test(k.name))||im.find(k=>/albumart/i.test(k.name))||(im.length<=2?im[0]:null))?.id||null;
+}
+// Miniatura que o OneDrive gera: para MP3 é a capa gravada nas tags; para imagem, a própria imagem.
+async function thumbUrl(id){
+  try{const j=await graph(`/me/drive/items/${encodeURIComponent(id)}/thumbnails`),t=j.value?.[0];return(t?.large||t?.medium)?.url||null}
+  catch(e){if(e.status===404)return null;throw e}
 }
 async function scan(root,onProgress){
   const tracks=[],q=[{id:root.id,path:root.name}];let busy=0,err=null;
@@ -78,10 +88,10 @@ async function scan(root,onProgress){
     while(!err&&(q.length||busy)){
       const d=q.shift();if(!d){await sleep(40);continue}
       busy++;
-      try{const kids=await children(d.id),lrc=new Map();
+      try{const kids=await children(d.id),lrc=new Map(),img=coverFile(kids);
         for(const k of kids)if(k.file&&/\.lrc$/i.test(k.name))lrc.set(base(k.name).toLowerCase(),k.id);
         for(const k of kids){if(k.folder)q.push({id:k.id,path:d.path+' / '+k.name});
-          else if(k.file&&AUDIO.test(k.name)){const t=toTrack(k,d.path);t.lrc=lrc.get(base(k.name).toLowerCase())||null;tracks.push(t)}}
+          else if(k.file&&AUDIO.test(k.name)){const t=toTrack(k,d.path);t.img=img;t.lrc=lrc.get(base(k.name).toLowerCase())||null;tracks.push(t)}}
         onProgress(tracks.length);
       }catch(e){err=e}finally{busy--}
     }}));

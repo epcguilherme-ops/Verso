@@ -30,6 +30,13 @@ Os nomes dos menus podem mudar um pouco.
 3. No menu do Chrome, toque em **Adicionar à tela inicial > Instalar**.
 4. Se a música parar com a tela apagada: Configurações > Apps > Chrome > Bateria > **Sem restrições**.
 
+## Estante de álbuns
+
+A aba **Álbuns** mostra as capas. Tocar em uma capa abre o álbum com as faixas em ordem.
+A capa vem de uma imagem na pasta do álbum (`cover.jpg`, `folder.jpg` ou `front.jpg`) ou, se não houver, da capa gravada dentro da MP3.
+Cada capa é baixada uma vez e fica guardada no aparelho.
+Os álbuns são separados pelas tags álbum e artista do álbum. Sem essas tags, cada pasta vira um álbum.
+
 ## Letras
 
 Ordem de busca: arquivo `.lrc` com o mesmo nome e na mesma pasta da MP3, depois o LRCLIB. Para o LRCLIB, o app envia artista, título, álbum e duração da música, nada mais.

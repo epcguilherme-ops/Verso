@@ -40,19 +40,26 @@
     <button id="menuBtn" aria-label="Opções">⋯</button>
   </header>
   <nav id="tabs" role="tablist">
-    <button role="tab" data-tab="songs">Músicas</button><button role="tab" data-tab="artists">Artistas</button><button role="tab" data-tab="albums">Álbuns</button><button role="tab" data-tab="folders">Pastas</button>
+    <button role="tab" data-tab="albums">Álbuns</button><button role="tab" data-tab="artists">Artistas</button><button role="tab" data-tab="songs">Músicas</button><button role="tab" data-tab="folders">Pastas</button>
   </nav>
   <div id="groupHead" hidden><button id="groupBack">← Voltar</button><h2 id="groupName"></h2></div>
-  <div id="bar"><span id="count"></span><button id="shuffleAll">Tocar no aleatório</button></div>
+  <section id="albumHead" hidden>
+    <div id="albCov"></div>
+    <div><h2 id="albT"></h2><p id="albA"></p><p id="albM"></p>
+      <div class="row"><button id="albPlay" class="play">Tocar</button><button id="albShuf">Aleatório</button></div></div>
+  </section>
+  <div id="bar"><span id="count"></span>
+    <select id="sort" aria-label="Ordenar álbuns" hidden><option value="artist">Por artista</option><option value="title">Por nome</option><option value="year">Mais novos</option></select>
+    <button id="shuffleAll">Tocar no aleatório</button></div>
   <ul id="items" class="list"></ul>
   <button id="more" hidden>Mostrar mais</button>
 </main>
 
-<button id="mini" hidden><span><b id="miniT"></b><small id="miniA"></small></span></button>
+<button id="mini" hidden><span id="miniCov"></span><span><b id="miniT"></b><small id="miniA"></small></span></button>
 <button id="miniPlay" hidden aria-label="Tocar ou pausar"></button>
 
 <section id="now" hidden aria-label="Tocando agora">
-  <header><button id="closeNow" aria-label="Fechar">⌄</button><div><h2 id="nowT"></h2><p id="nowA"></p></div><button id="lyrBtn">Letra</button></header>
+  <header><button id="closeNow" aria-label="Fechar">⌄</button><span id="nowCov"></span><div><h2 id="nowT"></h2><p id="nowA"></p></div><button id="lyrBtn">Letra</button></header>
   <div id="lyrics" tabindex="0" aria-label="Letra"></div>
   <button id="follow" hidden>Voltar ao trecho atual</button>
   <footer>
