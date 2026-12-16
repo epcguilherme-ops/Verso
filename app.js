@@ -52,7 +52,7 @@ async function pick(trail=[{id:'root',name:'OneDrive'}]){
 let scanning=false;
 async function rescan(){
   if(scanning)return;scanning=true;$('count').textContent='Lendo a pasta…';
-  try{const l=await scan(LS.get('root'),n=>{$('count').textContent=`Lendo a pasta… ${n} músicas`});S.tracks=l;S.arts=scan.arts||[];index();COV.url.clear();COV.blob.clear();COV.stop=false;ART.got.clear();await DB.set('tracks',l);await DB.set('arts',S.arts);loadYears()}
+  try{const l=await scan(LS.get('root'),(n,m)=>{$('count').textContent=m?`Lendo músicas alteradas… ${m}`:`Lendo a pasta… ${n} músicas`});S.tracks=l;S.arts=scan.arts||[];index();COV.url.clear();COV.blob.clear();COV.stop=false;ART.got.clear();await DB.set('tracks',l);await DB.set('arts',S.arts);loadYears()}
   catch(e){fail(e)}finally{scanning=false;render()}
 }
 
