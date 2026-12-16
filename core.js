@@ -91,7 +91,7 @@ async function thumbUrl(id){
 const artistFile=kids=>kids.find(k=>k.file&&/^(artist|artista|fanart)\.(jpe?g|png|webp)$/i.test(k.name))?.id||null;
 async function scan(root,onProgress){
   const ed=await DB.get('edits').catch(()=>null)||{},keep={};
-  const tracks=[],arts=[],q=[{id:root.id,path:root.name}];let busy=0,err=null;scan.arts=arts;
+  const tracks=[],arts=[],q=[{id:root.id,path:root.name}],need=[];let busy=0,err=null;scan.arts=arts;
   await Promise.all([0,1,2,3].map(async()=>{
     while(!err&&(q.length||busy)){
       const d=q.shift();if(!d){await sleep(40);continue}
@@ -99,11 +99,15 @@ async function scan(root,onProgress){
       try{const kids=await children(d.id),lrc=new Map(),img=coverFile(kids),ai=artistFile(kids);if(ai)arts.push({path:d.path,id:ai});
         for(const k of kids)if(k.file&&/\.lrc$/i.test(k.name))lrc.set(base(k.name).toLowerCase(),k.id);
         for(const k of kids){if(k.folder)q.push({id:k.id,path:d.path+' / '+k.name});
-          else if(k.file&&AUDIO.test(k.name)){const t=toTrack(k,d.path),o=ed[k.id];if(o&&o.tag===t.tag){Object.assign(t,o.v);keep[k.id]=o}t.img=img;t.lrc=lrc.get(base(k.name).toLowerCase())||null;tracks.push(t)}}
+          else if(k.file&&AUDIO.test(k.name)){const t=toTrack(k,d.path),o=ed[k.id];if(o&&o.tag===t.tag){Object.assign(t,o.v);keep[k.id]=o}else if(changed(k))need.push([t,k]);t.img=img;t.lrc=lrc.get(base(k.name).toLowerCase())||null;tracks.push(t)}}
         onProgress(tracks.length);
       }catch(e){err=e}finally{busy--}
     }}));
   if(err)throw err;
+  // O OneDrive não relê as tags quando o arquivo é regravado: lê direto da MP3 os arquivos alterados depois de enviados.
+  let n=0;await Promise.all([0,1,2,3].map(async()=>{for(let j;(j=need.shift());){
+    onProgress(tracks.length,++n);
+    try{const [t,k]=j,v=await fileTags(k);if(v){Object.assign(t,v);keep[k.id]={tag:t.tag,v}}}catch(e){if(e instanceof LoginNeeded)throw e;console.warn(e)}}}));
   await DB.set('edits',keep).catch(()=>{}); // o OneDrive já releu as tags dos outros arquivos
   const c=new Intl.Collator('pt-BR',{sensitivity:'base',numeric:true});
   return tracks.sort((a,b)=>c.compare(a.title,b.title)||c.compare(a.artist,b.artist));
@@ -266,6 +270,32 @@ async function retag(id,vals){
   if(b.length!==it.size)throw new Error('O arquivo veio incompleto. Tente de novo.');
   const out=ID3.write(b,vals);
   return graph(`/me/drive/items/${encodeURIComponent(id)}/content`,{method:'PUT',body:new Blob([out],{type:'audio/mpeg'}),headers:{'Content-Type':'audio/mpeg','If-Match':it.eTag}});
+}
+// MP3 alterada depois de ir para o OneDrive (pelo Verso ou por outro programa).
+const changed=k=>/\.mp3$/i.test(k.name)&&Date.parse(k.lastModifiedDateTime)-Date.parse(k.createdDateTime)>6e4;
+async function firstBytes(url,n){ // primeiros n bytes do arquivo
+  const r=await fetch(url,{headers:{Range:'bytes=0-'+(n-1)}});if(!r.ok)throw new Error('Leitura '+r.status);
+  const rd=r.body.getReader(),out=new Uint8Array(n);let p=0;
+  while(p<n){const {done,value}=await rd.read();if(done)break;const c=value.subarray(0,n-p);out.set(c,p);p+=c.length}
+  rd.cancel().catch(()=>{});return out.subarray(0,p);
+}
+function frameText(d){
+  const e=d[0],b=d.subarray(1);let s;
+  if(e===0)s=String.fromCharCode(...b);else if(e===3)s=new TextDecoder().decode(b);
+  else{let le=e===1,q=b;if(e===1&&q[0]===254&&q[1]===255){le=false;q=q.subarray(2)}else if(e===1&&q[0]===255&&q[1]===254)q=q.subarray(2);
+    const o=[];for(let i=0;i+1<q.length;i+=2)o.push(le?q[i]|q[i+1]<<8:q[i]<<8|q[i+1]);s=String.fromCharCode(...o)}
+  return s.split('\0')[0].replace(/^\uFEFF/,'').trim();
+}
+async function fileTags(k){
+  const url=k['@microsoft.graph.downloadUrl']||await fileUrl(k.id);
+  let b=await firstBytes(url,262144);
+  if(b.length<10||String.fromCharCode(b[0],b[1],b[2])!=='ID3')return null;
+  const need=10+((b[6]&127)<<21|(b[7]&127)<<14|(b[8]&127)<<7|b[9]&127);
+  if(need>b.length&&b.length===262144)b=await firstBytes(url,Math.min(need,8<<20));
+  const T=ID3.read(b),g=id=>{const f=T.frames.find(x=>x.id===id);return f?frameText(f.data):''};
+  if(!T.frames.length)return null;
+  const a={title:g('TIT2'),artist:g('TPE1'),albumArtist:g('TPE2'),album:g('TALB'),year:+(g('TDRC')||g('TYER')).slice(0,4)||0,track:parseInt(g('TRCK'))||0,disc:parseInt(g('TPOS'))||0};
+  const t=toTrack({...k,audio:a},'');return{title:t.title,artist:t.artist,aa:t.aa,album:t.album,year:t.year,track:t.track,disc:t.disc};
 }
 const BADNAME=/[\\/:*?"<>|]|^\s|[\s.]$/;
 const rename=(id,name)=>graph('/me/drive/items/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({name,'@microsoft.graph.conflictBehavior':'fail'}),headers:{'Content-Type':'application/json'}});
