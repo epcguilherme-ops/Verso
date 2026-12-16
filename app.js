@@ -26,7 +26,7 @@ async function boot(){
   // A Microsoft encerra o login de apps web em 24 h: renova ao abrir, antes de começar a tocar.
   if(!fresh&&loginAge()>12*36e5&&navigator.onLine&&Date.now()-LS.get('auto',0)>6e4){LS.set('auto',Date.now());return login()}
   const root=LS.get('root');if(!root)return pick();
-  S.tracks=(await DB.get('tracks').catch(()=>null))||[];S.arts=(await DB.get('arts').catch(()=>null))||[];index();show('library');render();
+  S.tracks=(await DB.get('tracks').catch(()=>null))||[];S.arts=(await DB.get('arts').catch(()=>null))||[];index();show('library');render();loadYears();
   // Bibliotecas lidas antes da estante não têm capa nem artista do álbum: lê de novo uma vez.
   if(!S.tracks.length||!('img' in S.tracks[0]))rescan();
 }
@@ -48,29 +48,44 @@ async function pick(trail=[{id:'root',name:'OneDrive'}]){
 let scanning=false;
 async function rescan(){
   if(scanning)return;scanning=true;$('count').textContent='Lendo a pasta…';
-  try{const l=await scan(LS.get('root'),n=>{$('count').textContent=`Lendo a pasta… ${n} músicas`});S.tracks=l;S.arts=scan.arts||[];index();COV.url.clear();COV.blob.clear();COV.stop=false;ART.got.clear();await DB.set('tracks',l);await DB.set('arts',S.arts)}
+  try{const l=await scan(LS.get('root'),n=>{$('count').textContent=`Lendo a pasta… ${n} músicas`});S.tracks=l;S.arts=scan.arts||[];index();COV.url.clear();COV.blob.clear();COV.stop=false;ART.got.clear();await DB.set('tracks',l);await DB.set('arts',S.arts);loadYears()}
   catch(e){fail(e)}finally{scanning=false;render()}
 }
 
 /* ---------- biblioteca ---------- */
 const C=new Intl.Collator('pt-BR',{sensitivity:'base',numeric:true});
 const disc=f=>f.replace(/ \/ (cd|dis[ck]o?|disk)\s*\d+$/i,''); // junta "Álbum / CD1" e "Álbum / CD2"
+// Sem tags, o nome das pastas diz o resto: "Artista / 1986 - Álbum", "Artista - Álbum (1986)" e parecidos.
+const YR=/^(?:(?:19|20)\d\d)$/;
+function fromFolder(path,root){
+  const p=disc(path).split(' / '),own=p.at(-1),parent=p.length>2||(p.length===2&&p[0]!==root)?p.at(-2):'';
+  let name=own.replace(/\s*\[[^\]]*(flac|mp3|kbps|320|v0|cd|web|deluxe|remaster)[^\]]*\]/gi,'').trim(),year=0,artist='';
+  let m=name.match(/^[([]?((?:19|20)\d\d)[)\]]?\s*[-–.]?\s+(.+)$/);if(m){year=+m[1];name=m[2]}
+  m=name.match(/^(.+?)\s*[([]((?:19|20)\d\d)[)\]]\s*$/);if(m){name=m[1];year||=+m[2]}
+  m=name.match(/^(.+?)\s+[-–]\s+(.+)$/);if(m&&!YR.test(m[1])){artist=m[1].trim();name=m[2].trim()}
+  m=name.match(/^((?:19|20)\d\d)\s+[-–]\s+(.+)$/);if(m){year||=+m[1];name=m[2]}
+  if(!artist&&parent&&!/^(m[uú]sic|music|mp3|albu|álbu|discos?|cds?)/i.test(parent))artist=parent.replace(/^\d+\s*[-.]\s*/,'').trim();
+  return{title:name.trim()||own,artist,year};
+}
 function index(){
-  const m=new Map();
+  const m=new Map(),root=LS.get('root')?.name,ff=new Map();
   for(const t of S.tracks){
+    let F=ff.get(t.folder);if(!F)ff.set(t.folder,F=fromFolder(t.folder,root));
+    if(!t.artist&&F.artist)t.artist=F.artist;
     const k=t.album?'a|'+norm(t.album)+'|'+(t.aa?norm(t.aa):disc(t.folder)):'f|'+disc(t.folder);t.ak=k;
-    let A=m.get(k);if(!A)m.set(k,A={key:k,title:t.album||disc(t.folder).split(' / ').pop(),tracks:[],arts:new Set(),aa:'',year:0,dur:0,imgs:[]});
+    let A=m.get(k);if(!A)m.set(k,A={key:k,title:t.album||F.title,tracks:[],arts:new Set(),aa:'',year:0,fy:F.year,dur:0,imgs:[]});
     A.tracks.push(t);if(t.artist)A.arts.add(t.artist);A.aa||=t.aa;if(t.year&&(!A.year||t.year<A.year))A.year=t.year;A.dur+=t.dur;
     if(t.img&&!A.imgs.includes(t.img))A.imgs.push(t.img);
   }
   for(const A of m.values()){
+    A.year||=A.fy||ALB.year.get(A.key)||0;
     A.artist=A.aa||(A.arts.size===1?[...A.arts][0]:A.arts.size?'Vários artistas':'Artista desconhecido');
     A.tracks.sort((a,b)=>a.disc-b.disc||a.track-b.track||C.compare(a.title,b.title));
     A.cands=[...A.imgs.slice(0,2),...A.tracks.slice(0,2).map(t=>t.id)];
   }
   S.albums=m;
   // Artistas pelo "artista do álbum": participações especiais não viram um artista à parte.
-  const ar=new Map(),local=new Map(S.arts.map(x=>[x.path,x.id])),root=LS.get('root')?.name;
+  const ar=new Map(),local=new Map(S.arts.map(x=>[x.path,x.id]));
   for(const A of m.values()){const k=A.artist;let R=ar.get(k);if(!R)ar.set(k,R={name:k,albums:[],n:0,file:null});R.albums.push(A);R.n+=A.tracks.length;
     if(!R.file)for(const t of A.tracks.slice(0,1)){const p=t.folder.split(' / ');for(let i=p.length;i>1;i--){const f=local.get(p.slice(0,i).join(' / '));if(f){R.file=f;break}}}}
   S.artists=ar;
@@ -143,7 +158,7 @@ function artHead(k){
 }
 function tile(A){
   const li=document.createElement('li'),b=document.createElement('button'),t=document.createElement('b'),m=document.createElement('small');
-  t.textContent=A.title;m.textContent=[A.artist,A.year].filter(Boolean).join(' · ');
+  t.textContent=A.title;m.textContent=[A.artist,A.year].filter(Boolean).join(' · ');m.dataset.ak=A.key;
   b.append(cover(A),t,m);b.onclick=()=>enter({t:'album',k:A.key});if(now()?.ak===A.key)b.className='on';li.append(b);return li;
 }
 $('tabs').onclick=e=>{const t=e.target.dataset.tab;if(!t)return;const back=S.stack.length;S.tab=t;LS.set('tab',t);S.stack=[];S.limit=150;
@@ -193,7 +208,7 @@ async function fetchPhoto(R){ // undefined = tentar de novo depois
 
 /* ---------- capas ---------- */
 // Cada capa é baixada uma vez, reduzida e guardada no aparelho.
-const COV={blob:new Map(),url:new Map(),wait:new Map(),q:[],busy:0,run:new Map(),stop:false};
+const COV={web:new Set(),blob:new Map(),url:new Map(),wait:new Map(),q:[],busy:0,run:new Map(),stop:false};
 const hue=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;return h%360};
 function cover(A,cls){
   const d=document.createElement('div');d.className='cov'+(cls?' '+cls:'');d.style.setProperty('--h',hue(A.key));
@@ -202,10 +217,10 @@ function cover(A,cls){
   return d;
 }
 function put(d,u,A){const i=new Image();i.alt='';i.decoding='async';i.src=u;
-  i.onerror=()=>{i.remove();d.classList.remove('has');if(!u.startsWith('blob:')&&COV.url.get(A.key)===u){COV.url.delete(A.key);DB.set('cov:'+A.key,{}).catch(()=>{})}};
+  i.onerror=()=>{i.remove();d.classList.remove('has');if(!u.startsWith('blob:')&&COV.url.get(A.key)===u){const w=COV.web.has(u);w?COV.url.set(A.key,null):COV.url.delete(A.key);DB.set('cov:'+A.key,w?{miss:Date.now(),sig:A.cands.join(',')}:{}).catch(()=>{})}};
   d.replaceChildren(i);d.classList.add('has')}
 const seen=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){seen.unobserve(e.target);const A=e.target._A;
-  if(!COV.wait.has(A.key))COV.wait.set(A.key,new Set());COV.wait.get(A.key).add(e.target);getCover(A).catch(()=>{})}},{rootMargin:'400px'});
+  if(!COV.wait.has(A.key))COV.wait.set(A.key,new Set());COV.wait.get(A.key).add(e.target);getCover(A).catch(()=>{}).then(()=>{if(!A.year&&!COV.stop)albumInfo(A)})}},{rootMargin:'400px'});
 function getCover(A){
   if(COV.url.has(A.key))return Promise.resolve(COV.url.get(A.key));
   if(!COV.run.has(A.key))COV.run.set(A.key,new Promise((ok,no)=>{COV.q.push({A,ok,no});pump()}).finally(()=>COV.run.delete(A.key)));
@@ -223,13 +238,38 @@ async function fetchCover(A){
   const key='cov:'+A.key,sig=A.cands.join(','),c=await DB.get(key).catch(()=>null);
   if(c?.blob&&c.sig===sig){COV.blob.set(A.key,c.blob);return URL.createObjectURL(c.blob)}
   if(c?.url&&c.sig===sig&&Date.now()-c.at<36e5*6)return c.url;
+  if(c?.online&&c.sig===sig){COV.web.add(c.online);return c.online}
   if(c?.miss&&c.sig===sig&&Date.now()-c.miss<7*864e5)return null;
+  if(c?.local===false&&c.sig===sig)return web(A,key,sig);
   for(const id of A.cands){
     const u=await thumbUrl(id);if(!u)continue;
     try{const r=await fetch(u);if(!r.ok)throw 0;const blob=await shrink(await r.blob());await DB.set(key,{blob,sig}).catch(()=>{});COV.blob.set(A.key,blob);return URL.createObjectURL(blob)}
     catch{await DB.set(key,{url:u,at:Date.now(),sig}).catch(()=>{});return u} // sem permissão para guardar: usa o endereço direto
   }
+  return web(A,key,sig);
+}
+// Sem capa na pasta nem na MP3: procura na internet pelo artista e nome do álbum.
+async function web(A,key,sig){
+  const o=await albumInfo(A);
+  if(o===undefined){await DB.set(key,{local:false,sig}).catch(()=>{});return null} // falhou agora: tenta na próxima vez
+  if(o?.img){COV.web.add(o.img);await DB.set(key,{online:o.img,sig}).catch(()=>{});return o.img}
   await DB.set(key,{miss:Date.now(),sig}).catch(()=>{});return null;
+}
+/* ---------- capa e ano pela internet ---------- */
+const ALB={year:new Map(),run:new Map()};
+async function loadYears(){ // anos achados antes, para a estante já sair ordenada
+  let n=0;for(const A of S.albums.values())if(!A.year){const c=await DB.get('alb:'+A.key).catch(()=>null);if(c?.year){ALB.year.set(A.key,c.year);A.year=c.year;n++}}
+  if(n)render();
+}
+function albumInfo(A){
+  if(!ALB.run.has(A.key))ALB.run.set(A.key,(async()=>{
+    const key='alb:'+A.key,c=await DB.get(key).catch(()=>null);
+    if(c&&(c.img||c.year||Date.now()-c.miss<14*864e5))return c.miss?null:c;
+    try{const o=await albumOnline(A.artist,A.title);await DB.set(key,o||{miss:Date.now()}).catch(()=>{});return o}
+    catch(e){console.warn(e);ALB.run.delete(A.key);return undefined}
+  })().then(o=>{if(o?.year&&!A.year){A.year=o.year;ALB.year.set(A.key,o.year);for(const d of document.querySelectorAll('[data-ak]'))if(d.dataset.ak===A.key)d.textContent=[A.artist,A.year].filter(Boolean).join(' · ');
+      if(view()?.t==='album'&&view().k===A.key)head(A)}return o}));
+  return ALB.run.get(A.key);
 }
 // A tela de bloqueio e o carro mostram a capa: o Android aceita melhor uma imagem embutida.
 const dataUrl=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.onerror=()=>r(null);f.readAsDataURL(b)});

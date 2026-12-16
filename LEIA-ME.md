@@ -43,6 +43,8 @@ A aba **Álbuns** mostra as capas. Tocar em uma capa abre o álbum com as faixas
 A capa vem de uma imagem na pasta do álbum (`cover.jpg`, `folder.jpg` ou `front.jpg`) ou, se não houver, da capa gravada dentro da MP3.
 Cada capa é baixada uma vez e fica guardada no aparelho.
 Os álbuns são separados pelas tags álbum e artista do álbum. Sem essas tags, cada pasta vira um álbum.
+Sem tags, o app lê artista, álbum e ano pelo nome das pastas, como `Legião Urbana / 1986 - Dois` ou `Legião Urbana - Dois (1986)`.
+Quando não há capa na pasta nem na MP3, ou falta o ano, o app procura na internet pelo artista e nome do álbum (TheAudioDB, depois MusicBrainz e Cover Art Archive). O resultado fica guardado no aparelho.
 
 ## Letras
 
