@@ -1,7 +1,8 @@
 /* Login, OneDrive, armazenamento e letras. Sem dependências externas. */
 'use strict';
 const AUTH='https://login.microsoftonline.com/consumers/oauth2/v2.0', GRAPH='https://graph.microsoft.com/v1.0', LRC='https://lrclib.net/api';
-const SCOPE='Files.Read offline_access';
+// Só leitura; a permissão de alterar arquivos é pedida na primeira vez que a pessoa edita uma música.
+const READ='Files.Read offline_access',WRITE='Files.ReadWrite offline_access',scope=()=>LS.get('rw')?WRITE:READ;
 const REDIRECT=location.origin+location.pathname.replace(/index\.html$/,'');
 const LS={get:(k,d=null)=>{try{const v=localStorage.getItem('verso.'+k);return v===null?d:JSON.parse(v)}catch{return d}},
   set:(k,v)=>{try{localStorage.setItem('verso.'+k,JSON.stringify(v))}catch{}},del:k=>{try{localStorage.removeItem('verso.'+k)}catch{}}};
@@ -16,15 +17,15 @@ const DB={open(){return this.p??=new Promise((ok,no)=>{const r=indexedDB.open('v
 
 /* ---------- login (código de autorização + PKCE) ---------- */
 const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-async function login(){
+async function login(write){
   const v=b64(crypto.getRandomValues(new Uint8Array(48))),state=b64(crypto.getRandomValues(new Uint8Array(16)));
   const ch=b64(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)));
-  LS.set('pkce',{v,state});
+  LS.set('pkce',{v,state,rw:!!write});
   location.assign(AUTH+'/authorize?'+new URLSearchParams({client_id:LS.get('client'),response_type:'code',redirect_uri:REDIRECT,
-    response_mode:'query',scope:SCOPE,state,code_challenge:ch,code_challenge_method:'S256'}));
+    response_mode:'query',scope:write?WRITE:scope(),state,code_challenge:ch,code_challenge_method:'S256'}));
 }
 async function tokenCall(p){
-  const r=await fetch(AUTH+'/token',{method:'POST',body:new URLSearchParams({client_id:LS.get('client'),scope:SCOPE,...p})});
+  const r=await fetch(AUTH+'/token',{method:'POST',body:new URLSearchParams({client_id:LS.get('client'),scope:scope(),...p})});
   const j=await r.json().catch(()=>({}));
   if(!r.ok){const e=new Error(j.error_description||('Erro '+r.status));e.code=j.error;throw e}
   const old=LS.get('tok')||{};
@@ -35,6 +36,7 @@ async function finishLogin(){ // true se acabou de voltar da tela da Microsoft
   const s=LS.get('pkce');LS.del('pkce');history.replaceState(null,'',REDIRECT);
   if(q.has('error'))throw new Error(q.get('error_description')||q.get('error'));
   if(!s||s.state!==q.get('state'))throw new Error('O login não foi reconhecido. Tente de novo.');
+  if(s.rw){LS.set('rw',true);finishLogin.rw=true}
   await tokenCall({grant_type:'authorization_code',code:q.get('code'),redirect_uri:REDIRECT,code_verifier:s.v});return true;
 }
 let refreshing=null;
@@ -48,13 +50,15 @@ const loginAge=()=>Date.now()-(LS.get('tok')?.born||0);
 
 /* ---------- OneDrive ---------- */
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-async function graph(path){
+async function graph(path,o={}){
   const url=path.startsWith('https:')?path:GRAPH+path;
   if(!url.startsWith(GRAPH+'/'))throw new Error('Endereço inesperado');
   for(let n=0;;n++){
-    const r=await fetch(url,{headers:{Authorization:'Bearer '+await token(n===1&&graph.denied)}});
+    const r=await fetch(url,{method:o.method||'GET',body:o.body,headers:{...o.headers,Authorization:'Bearer '+await token(n===1&&graph.denied)}});
     graph.denied=r.status===401;
-    if(r.ok)return r.json();
+    if(r.ok)return r.status===204?null:r.json();
+    if(o.method){const j=await r.clone().json().catch(()=>({}));const e=new Error(j.error?.message||'OneDrive respondeu com erro '+r.status);e.status=r.status;e.code=j.error?.code;
+      if(r.status===403||r.status===409||r.status===412||r.status===400)throw e}
     if(n<4&&(r.status===429||r.status>=500||(r.status===401&&n===0))){if(r.status!==401)await sleep(Math.min(30,+r.headers.get('Retry-After')||2**n)*1e3);continue}
     if(r.status===401)throw new LoginNeeded('login');
     const e=new Error('OneDrive respondeu com erro '+r.status);e.status=r.status;throw e;
@@ -64,13 +68,14 @@ async function children(id){
   const out=[];let u=id==='root'?'/me/drive/root/children?$top=200':`/me/drive/items/${encodeURIComponent(id)}/children?$top=200`;
   while(u){const j=await graph(u);out.push(...j.value);u=j['@odata.nextLink']}return out;
 }
-const fileUrl=async id=>{const j=await graph('/me/drive/items/'+encodeURIComponent(id));const u=j['@microsoft.graph.downloadUrl'];if(!u)throw new Error('O OneDrive não liberou este arquivo');return u};
+const item=async id=>{const j=await graph('/me/drive/items/'+encodeURIComponent(id));if(!j['@microsoft.graph.downloadUrl'])throw new Error('O OneDrive não liberou este arquivo');return j};
+const fileUrl=async id=>(await item(id))['@microsoft.graph.downloadUrl'];
 const AUDIO=/\.(mp3|m4a|aac|flac|ogg|opus|wav)$/i, base=n=>n.replace(/\.[^.]+$/,'');
 function toTrack(f,path){
   const a=f.audio||{};let title=(a.title||'').trim(),artist=(a.artist||a.albumArtist||'').trim();
   if(!title){const n=base(f.name).replace(/^\d{1,3}\s*[-._]\s*/,'').replace(/^\d{2}\s+/,'').replace(/_/g,' ');const m=n.match(/^(.+?)\s+[-–]\s+(.+)$/);
     if(m){artist||=m[1].trim();title=m[2].trim()}else title=n.trim()}
-  return{id:f.id,title,artist,aa:(a.albumArtist||'').trim(),album:(a.album||'').trim(),year:a.year||0,track:a.track||0,disc:a.disc||0,dur:a.duration?a.duration/1e3:0,folder:path,img:null,lrc:null};
+  return{id:f.id,name:f.name,tag:f.cTag||'',title,artist,aa:(a.albumArtist||'').trim(),album:(a.album||'').trim(),year:a.year||0,track:a.track||0,disc:a.disc||0,dur:a.duration?a.duration/1e3:0,folder:path,img:null,lrc:null};
 }
 // Capa salva na pasta do álbum (o Picard grava cover.jpg). Fotos soltas em pastas cheias de imagens são ignoradas.
 function coverFile(kids){
@@ -85,6 +90,7 @@ async function thumbUrl(id){
 // Foto do artista salva na pasta dele (artist.jpg, como no Kodi e no Plex): tem prioridade sobre a da internet.
 const artistFile=kids=>kids.find(k=>k.file&&/^(artist|artista|fanart)\.(jpe?g|png|webp)$/i.test(k.name))?.id||null;
 async function scan(root,onProgress){
+  const ed=await DB.get('edits').catch(()=>null)||{},keep={};
   const tracks=[],arts=[],q=[{id:root.id,path:root.name}];let busy=0,err=null;scan.arts=arts;
   await Promise.all([0,1,2,3].map(async()=>{
     while(!err&&(q.length||busy)){
@@ -93,11 +99,12 @@ async function scan(root,onProgress){
       try{const kids=await children(d.id),lrc=new Map(),img=coverFile(kids),ai=artistFile(kids);if(ai)arts.push({path:d.path,id:ai});
         for(const k of kids)if(k.file&&/\.lrc$/i.test(k.name))lrc.set(base(k.name).toLowerCase(),k.id);
         for(const k of kids){if(k.folder)q.push({id:k.id,path:d.path+' / '+k.name});
-          else if(k.file&&AUDIO.test(k.name)){const t=toTrack(k,d.path);t.img=img;t.lrc=lrc.get(base(k.name).toLowerCase())||null;tracks.push(t)}}
+          else if(k.file&&AUDIO.test(k.name)){const t=toTrack(k,d.path),o=ed[k.id];if(o&&o.tag===t.tag){Object.assign(t,o.v);keep[k.id]=o}t.img=img;t.lrc=lrc.get(base(k.name).toLowerCase())||null;tracks.push(t)}}
         onProgress(tracks.length);
       }catch(e){err=e}finally{busy--}
     }}));
   if(err)throw err;
+  await DB.set('edits',keep).catch(()=>{}); // o OneDrive já releu as tags dos outros arquivos
   const c=new Intl.Collator('pt-BR',{sensitivity:'base',numeric:true});
   return tracks.sort((a,b)=>c.compare(a.title,b.title)||c.compare(a.artist,b.artist));
 }
@@ -201,3 +208,64 @@ async function findLyrics(t,dur){
   }
   return keep(hit?fromApi(hit):{miss:Date.now()});
 }
+
+/* ---------- editar tags e nome do arquivo ---------- */
+// Lê a etiqueta ID3v2 da MP3, troca só título, artista, álbum e ano e devolve o arquivo inteiro.
+// As outras informações (capa embutida, faixa, gênero, letra) e o áudio ficam como estavam.
+const ID3=(()=>{
+  const ss=(b,p)=>(b[p]&127)<<21|(b[p+1]&127)<<14|(b[p+2]&127)<<7|b[p+3]&127,be=(b,p,n)=>{let v=0;for(let i=0;i<n;i++)v=v*256+b[p+i];return v};
+  const id=(b,p,n)=>String.fromCharCode(...b.subarray(p,p+n)),ok=s=>/^[A-Z0-9]{3,4}$/.test(s);
+  const unsync=b=>{const o=[];for(let i=0;i<b.length;i++){o.push(b[i]);if(b[i]===255&&b[i+1]===0)i++}return Uint8Array.from(o)};
+  const OLD={TT2:'TIT2',TP1:'TPE1',TP2:'TPE2',TAL:'TALB',TYE:'TYER',TRK:'TRCK',TPA:'TPOS',TCO:'TCON',TCM:'TCOM',COM:'COMM',ULT:'USLT',PIC:'APIC'};
+  function read(b){
+    if(b.length<10||id(b,0,3)!=='ID3'||b[3]<2||b[3]>4)return{ver:3,frames:[],end:0};
+    const ver=b[3],fl=b[5],size=ss(b,6),end=Math.min(b.length,10+size+(ver===4&&fl&16?10:0));
+    let t=b.subarray(10,10+size),p=0;const frames=[];
+    if(fl&128&&ver<4)t=unsync(t);
+    if(fl&64&&ver>2)p=ver===3?4+be(t,0,4):ss(t,0);
+    while(p+(ver===2?6:10)<=t.length&&t[p]){
+      const n=ver===2?3:4,f=id(t,p,n);if(!ok(f))break;
+      let sz=ver===2?be(t,p+3,3):ver===3?be(t,p+4,4):ss(t,p+4);
+      if(ver===4){const raw=be(t,p+4,4),nx=q=>q>=t.length||!t[q]||ok(id(t,q,4));if(raw!==sz&&!nx(p+10+sz)&&nx(p+10+raw))sz=raw} // gravadores que erram o tamanho na v2.4
+      const h=ver===2?6:10,d=t.subarray(p+h,p+h+sz);p+=h+sz;
+      if(ver===2){const m=OLD[f];if(!m)continue;
+        if(m==='APIC'){const fm=id(d,1,3).toUpperCase();frames.push({id:m,fl:[0,0],data:Uint8Array.from([d[0],...new TextEncoder().encode(fm==='PNG'?'image/png':'image/jpeg'),0,...d.subarray(4)])})}
+        else frames.push({id:m,fl:[0,0],data:d})}
+      else frames.push({id:f,fl:[t[p-sz-2],t[p-sz-1]],data:d});
+    }
+    return{ver:ver===2?3:ver,frames,end};
+  }
+  const utf16=s=>{const o=[1,255,254];for(let i=0;i<s.length;i++){const u=s.charCodeAt(i);o.push(u&255,u>>8)}return Uint8Array.from(o)};
+  const enc=(v,s)=>v===4?Uint8Array.from([3,...new TextEncoder().encode(s)]):utf16(s);
+  const size=(v,n)=>v===4?[n>>21&127,n>>14&127,n>>7&127,n&127]:[n>>>24&255,n>>16&255,n>>8&255,n&255];
+  const latin=(s,n)=>{const o=new Uint8Array(n);[...s.normalize('NFD').replace(/[̀-ͯ]/g,'')].slice(0,n).forEach((c,i)=>{const u=c.charCodeAt(0);o[i]=u<256?u:63});return o};
+  // vals: {title,artist,aa,album,year}; só as chaves presentes mudam; texto vazio apaga a informação.
+  function write(b,vals){
+    const T=read(b),v=T.ver,YEAR=v===4?'TDRC':'TYER',set={TIT2:vals.title,TPE1:vals.artist,TPE2:vals.aa,TALB:vals.album,[YEAR]:vals.year===undefined?undefined:vals.year?String(vals.year):''};
+    let fr=T.frames.filter(f=>!(f.id in set&&set[f.id]!==undefined)&&!(vals.year!==undefined&&(f.id==='TYER'||f.id==='TDRC')));
+    const add=Object.entries(set).filter(([,x])=>x).map(([k,x])=>({id:k,fl:[0,0],data:enc(v,x)}));
+    fr=[...add,...fr];
+    const parts=fr.map(f=>Uint8Array.from([...new TextEncoder().encode(f.id),...size(v,f.data.length),...f.fl])).flatMap((h,i)=>[h,fr[i].data]);
+    const body=parts.reduce((n,x)=>n+x.length,0),pad=Math.max(1024,T.end-10-body),tot=body+pad;
+    let audio=b.subarray(T.end);
+    if(audio.length>=128&&id(audio,audio.length-128,3)==='TAG'){ // etiqueta antiga (ID3v1) no fim do arquivo
+      audio=audio.slice();const o=audio.length-128;
+      for(const [k,at,n] of [['title',3,30],['artist',33,30],['album',63,30],['year',93,4]])if(vals[k]!==undefined)audio.set(latin(String(vals[k]||''),n),o+at);
+    }
+    const out=new Uint8Array(10+tot+audio.length);
+    out.set([73,68,51,v,0,0,tot>>21&127,tot>>14&127,tot>>7&127,tot&127]);let p=10;for(const x of parts){out.set(x,p);p+=x.length}
+    out.set(audio,10+tot);return out;
+  }
+  return{read,write};
+})();
+// Troca as informações dentro do arquivo no OneDrive. Devolve o item atualizado.
+async function retag(id,vals){
+  const it=await item(id),r=await fetch(it['@microsoft.graph.downloadUrl']);
+  if(!r.ok)throw new Error('Não deu para baixar o arquivo ('+r.status+')');
+  const b=new Uint8Array(await r.arrayBuffer());
+  if(b.length!==it.size)throw new Error('O arquivo veio incompleto. Tente de novo.');
+  const out=ID3.write(b,vals);
+  return graph(`/me/drive/items/${encodeURIComponent(id)}/content`,{method:'PUT',body:new Blob([out],{type:'audio/mpeg'}),headers:{'Content-Type':'audio/mpeg','If-Match':it.eTag}});
+}
+const BADNAME=/[\\/:*?"<>|]|^\s|[\s.]$/;
+const rename=(id,name)=>graph('/me/drive/items/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({name,'@microsoft.graph.conflictBehavior':'fail'}),headers:{'Content-Type':'application/json'}});

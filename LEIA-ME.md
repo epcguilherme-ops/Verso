@@ -46,6 +46,14 @@ Os álbuns são separados pelas tags álbum e artista do álbum. Sem essas tags,
 Sem tags, o app lê artista, álbum e ano pelo nome das pastas, como `Legião Urbana / 1986 - Dois` ou `Legião Urbana - Dois (1986)`.
 Quando não há capa na pasta nem na MP3, ou falta o ano, o app procura na internet pelo artista e nome do álbum (TheAudioDB, depois MusicBrainz e Cover Art Archive). O resultado fica guardado no aparelho.
 
+## Editar músicas
+
+Toque no **✎** ao lado de uma música (ou na tela da música tocando) para mudar o nome da música, o artista, o álbum, o ano e o nome do arquivo.
+Na página do álbum, **✎ Editar** muda o nome do álbum, o artista e o ano de todas as faixas de uma vez.
+As informações são gravadas dentro da MP3 (tags ID3), no próprio OneDrive, então valem também em outros players. Capa, número da faixa, gênero e o som não mudam.
+Na primeira edição o app pede permissão para alterar arquivos: você vai para a tela da Microsoft, aceita e volta.
+Se a música tiver um `.lrc` com o mesmo nome, ele é renomeado junto. Arquivos que não são MP3 só podem ter o nome do arquivo trocado.
+
 ## Letras
 
 Ordem de busca: arquivo `.lrc` com o mesmo nome e na mesma pasta da MP3, depois o LRCLIB. Para o LRCLIB, o app envia artista, título, álbum e duração da música, nada mais.

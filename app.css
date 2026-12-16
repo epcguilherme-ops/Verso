@@ -91,3 +91,14 @@ dialog::backdrop{background:#000a}dialog>button{width:100%;margin-top:10px}dialo
 #artM{margin:6px 0 12px;color:var(--ink);opacity:.85;font-size:.92rem}
 #artHead .play{background:var(--hot);color:var(--hotink);font-weight:700}
 #artBack{position:absolute;top:10px;left:10px;z-index:2;width:44px;min-height:44px;padding:0;border-radius:50%;background:#0008;font-size:1.2rem}
+
+/* editar */
+.list li.ed{display:flex;align-items:stretch}.list li.ed>button:first-child{flex:1;min-width:0}
+.list button.ed{width:48px;flex:none;text-align:center;padding:0;color:var(--dim);font-size:1.1rem}
+#nowEd{background:none;width:44px;padding:0;font-size:1.15rem;color:var(--dim)}
+#albEd{background:none;color:var(--dim)}
+#edDlg .wide{width:100%;margin-top:10px}#edDlg label:first-child{margin-top:4px}
+#edExt{color:var(--dim)}
+#edDlg .link{background:none;color:var(--hot);min-height:40px;padding:0;margin-top:4px;font-size:.9rem}
+#edDlg input:disabled{opacity:.5}
+#albumHead .row{flex-wrap:wrap}

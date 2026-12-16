@@ -24,7 +24,7 @@
     <div class="row"><input id="redir" readonly><button type="button" id="copyRedir">Copiar</button></div>
     <button class="primary">Entrar com a Microsoft</button>
   </form>
-  <p class="note">O ID não é uma senha. O app só pede permissão de leitura dos seus arquivos.</p>
+  <p class="note">O ID não é uma senha. O app só pede permissão de leitura dos seus arquivos. A permissão de alterar é pedida só se você for editar uma música.</p>
 </main>
 
 <main id="picker" class="page" hidden>
@@ -52,7 +52,7 @@
   <section id="albumHead" hidden>
     <div id="albCov"></div>
     <div><h2 id="albT"></h2><p id="albA"></p><p id="albM"></p>
-      <div class="row"><button id="albPlay" class="play">Tocar</button><button id="albShuf">Aleatório</button></div></div>
+      <div class="row"><button id="albPlay" class="play">Tocar</button><button id="albShuf">Aleatório</button><button id="albEd" aria-label="Editar álbum">✎ Editar</button></div></div>
   </section>
   <div id="bar"><span id="count"></span>
     <select id="sort" aria-label="Ordenar álbuns" hidden><option value="artist">Por artista</option><option value="title">Por nome</option><option value="year">Mais novos</option></select>
@@ -65,7 +65,7 @@
 <button id="miniPlay" hidden aria-label="Tocar ou pausar"></button>
 
 <section id="now" hidden aria-label="Tocando agora">
-  <header><button id="closeNow" aria-label="Fechar">⌄</button><span id="nowCov"></span><div><h2 id="nowT"></h2><p id="nowA"></p></div><button id="lyrBtn">Letra</button></header>
+  <header><button id="closeNow" aria-label="Fechar">⌄</button><span id="nowCov"></span><div><h2 id="nowT"></h2><p id="nowA"></p></div><button id="nowEd" aria-label="Editar música">✎</button><button id="lyrBtn">Letra</button></header>
   <div id="lyrics" tabindex="0" aria-label="Letra"></div>
   <button id="follow" hidden>Voltar ao trecho atual</button>
   <footer>
@@ -96,6 +96,29 @@
     <div class="row"><input id="lyrQ"><button>Buscar</button></div></form>
   <ul id="lyrRes" class="list"></ul>
   <button id="lyrClose">Fechar</button>
+</dialog>
+
+<dialog id="edDlg">
+  <h2 id="edH">Editar música</h2>
+  <div id="edPerm" hidden>
+    <p>Para mudar as músicas no OneDrive, o Verso precisa da sua permissão para alterar arquivos. Você vai para a tela da Microsoft, aceita e volta para cá.</p>
+    <p class="note">É pedido uma vez só. Depois toque de novo no ✎.</p>
+    <button id="edPermOk" class="primary">Dar permissão</button>
+    <button id="edPermNo" type="button" class="wide">Agora não</button>
+  </div>
+  <form id="edForm">
+    <div id="edTitleBox"><label for="edTitle">Nome da música</label><input id="edTitle" autocomplete="off"></div>
+    <label for="edArtist" id="edArtL">Artista</label><input id="edArtist" autocomplete="off">
+    <label for="edAlbum">Álbum</label><input id="edAlbum" autocomplete="off">
+    <label for="edYear">Ano</label><input id="edYear" inputmode="numeric" maxlength="4" autocomplete="off">
+    <div id="edFileBox"><label for="edFile">Nome do arquivo</label>
+      <div class="row"><input id="edFile" autocomplete="off" spellcheck="false"><span id="edExt"></span></div>
+      <button type="button" id="edSug" class="link">Usar número da faixa e nome da música</button></div>
+    <p id="edNote" class="note"></p>
+    <p id="edErr" class="err" role="alert"></p>
+    <button id="edSave" class="primary">Salvar</button>
+    <button id="edCancel" type="button" class="wide">Cancelar</button>
+  </form>
 </dialog>
 
 <div id="toast" role="status"></div>

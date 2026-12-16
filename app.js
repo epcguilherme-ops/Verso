@@ -12,6 +12,9 @@ const show=id=>{for(const p of ['setup','picker','library'])$(p).hidden=p!==id};
 function row(b,s,fn,on,A){const li=document.createElement('li'),x=document.createElement('button'),t=document.createElement('b'),m=document.createElement('small');
   t.textContent=b;m.textContent=s;if(A){const w=document.createElement('span');w.append(t,m);x.append(cover(A,'sm'),w);x.classList.add('wc')}else x.append(t,m);
   x.onclick=fn;if(on)x.classList.add('on');li.append(x);return li}
+// Linha de música com o lápis para editar ao lado.
+function song(t,b,s,fn,A){const li=row(b,s,fn,now()?.id===t.id,A),e=document.createElement('button');e.className='ed';e.textContent='✎';
+  e.setAttribute('aria-label','Editar '+t.title);e.onclick=()=>openEdit({t});li.classList.add('ed');li.append(e);return li}
 function fail(e){console.warn(e);if(e instanceof LoginNeeded){if(audio.paused){toast('Reconectando ao OneDrive…');login()}else toast('A sessão expirou. Toque em uma música para reconectar.')}
   else toast(e instanceof TypeError?'Sem conexão. Verifique a internet.':e.message)}
 
@@ -22,6 +25,7 @@ async function boot(){
   if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
   let fresh=false;
   try{fresh=await finishLogin()}catch(e){show('setup');$('setupErr').textContent=e.message;return}
+  if(finishLogin.rw)setTimeout(()=>toast('Pronto! Agora é só tocar no ✎ para editar.'),800);
   if(!LS.get('client')||!LS.get('tok')){show('setup');return}
   // A Microsoft encerra o login de apps web em 24 h: renova ao abrir, antes de começar a tocar.
   if(!fresh&&loginAge()>12*36e5&&navigator.onLine&&Date.now()-LS.get('auto',0)>6e4){LS.set('auto',Date.now());return login()}
@@ -110,7 +114,7 @@ function render(){
   if(v?.t==='album'){
     const A=S.albums.get(v.k);if(!A){S.stack.pop();return render()}
     head(A);tracks=A.tracks.filter(songHit);
-    rows=tracks.map((t,i)=>()=>row((t.track?t.track+'. ':'')+t.title,[t.artist!==A.artist&&t.artist,fmt(t.dur)].filter(Boolean).join(' · '),()=>start(tracks,i),now()?.id===t.id));
+    rows=tracks.map((t,i)=>()=>song(t,(t.track?t.track+'. ':'')+t.title,[t.artist!==A.artist&&t.artist,fmt(t.dur)].filter(Boolean).join(' · '),()=>start(tracks,i)));
   }else if(!v&&S.tab==='artists'){
     const ar=[...S.artists.values()].filter(R=>hit(R.name+' '+R.albums.map(A=>A.title).join(' '))).sort((a,b)=>C.compare(a.name,b.name));
     shelf=true;what='artistas';tracks=ar.flatMap(R=>R.albums.flatMap(A=>A.tracks));rows=ar.map(R=>()=>artistTile(R));
@@ -122,10 +126,10 @@ function render(){
     rows=al.map(A=>()=>tile(A));
   }else if(v?.t==='folder'){
     tracks=S.tracks.filter(t=>t.folder===v.k&&songHit(t)).sort((a,b)=>a.disc-b.disc||a.track-b.track);
-    rows=tracks.map((t,i)=>()=>row(t.title,[t.artist,t.album].filter(Boolean).join(' · '),()=>start(tracks,i),now()?.id===t.id,S.albums.get(t.ak)));
+    rows=tracks.map((t,i)=>()=>song(t,t.title,[t.artist,t.album].filter(Boolean).join(' · '),()=>start(tracks,i),S.albums.get(t.ak)));
   }else if(S.tab==='songs'){
     tracks=S.tracks.filter(songHit);
-    rows=tracks.map((t,i)=>()=>row(t.title,[t.artist,t.album].filter(Boolean).join(' · ')||t.folder,()=>start(tracks,i),now()?.id===t.id,S.albums.get(t.ak)));
+    rows=tracks.map((t,i)=>()=>song(t,t.title,[t.artist,t.album].filter(Boolean).join(' · ')||t.folder,()=>start(tracks,i),S.albums.get(t.ak)));
   }else{ // pastas
     const m=new Map();tracks=S.tracks.filter(songHit);for(const t of tracks)m.set(t.folder,(m.get(t.folder)||0)+1);what='pastas';
     rows=[...m].sort((a,b)=>C.compare(a[0],b[0])).map(([k,n])=>()=>row(k,n2(n,'música','músicas'),()=>enter({t:'folder',k})));
@@ -141,7 +145,7 @@ function render(){
 function head(A){
   const c=$('albCov');c.replaceChildren(cover(A,'big'));$('albT').textContent=A.title;$('albA').textContent=A.artist;
   $('albM').textContent=[A.year,n2(A.tracks.length,'música','músicas'),A.dur&&mins(A.dur)].filter(Boolean).join(' · ');
-  $('albPlay').onclick=()=>start(A.tracks,0);
+  $('albPlay').onclick=()=>start(A.tracks,0);$('albEd').onclick=()=>openEdit({A});
   $('albShuf').onclick=()=>{S.shuffle=true;LS.set('shuffle',true);modes();start(A.tracks,Math.floor(Math.random()*A.tracks.length))};
 }
 function artistTile(R){
@@ -369,3 +373,80 @@ $('lyrForm').onsubmit=async e=>{e.preventDefault();const t=now(),ul=$('lyrRes');
       const l={...fromApi(x),manual:true,offset:0};await DB.set('lyr:'+t.id,l).catch(()=>{});if(now()===t)setLyrics(l);$('lyrDlg').close()})))
   }catch(err){fail(err)}};
 boot().catch(fail);
+
+/* ---------- editar músicas ---------- */
+// Muda título, artista, álbum e ano dentro da MP3 (tags) e o nome do arquivo, direto no OneDrive.
+let ED=null;
+const isMp3=t=>/\.mp3$/i.test(t.name||'')||!t.name;
+async function openEdit(o){
+  ED=o;const t=o.t,A=o.A||S.albums.get(t.ak),d=$('edDlg');
+  $('edErr').textContent='';$('edNote').textContent='';$('edSave').disabled=false;
+  $('edPerm').hidden=!!LS.get('rw');$('edForm').hidden=!LS.get('rw');
+  $('edH').textContent=t?'Editar música':'Editar álbum';$('edTitleBox').hidden=$('edFileBox').hidden=!t;
+  $('edArtL').textContent=t?'Artista':'Artista do álbum';
+  if(t){$('edTitle').value=t.title;$('edArtist').value=t.artist;$('edAlbum').value=t.album||A?.title||'';$('edYear').value=t.year||A?.year||'';
+    o.old={title:t.title,artist:t.artist,album:$('edAlbum').value,year:String($('edYear').value)};$('edFile').value='';$('edExt').textContent='';
+    if(!t.name)try{const j=await item(t.id);t.name=j.name;t.tag??=j.cTag}catch(e){fail(e)}
+    if(ED!==o)return;
+    const n=t.name||'';o.ext=(n.match(/\.[^.]+$/)||[''])[0];$('edFile').value=n.slice(0,n.length-o.ext.length);$('edExt').textContent=o.ext;o.file=$('edFile').value;
+    if(!isMp3(t))$('edNote').textContent='Este arquivo não é MP3: dá para mudar só o nome do arquivo.';
+    for(const k of ['edTitle','edArtist','edAlbum','edYear'])$(k).disabled=!isMp3(t);
+  }else{
+    $('edAlbum').value=A.title;$('edArtist').value=A.artist;$('edYear').value=A.year||'';o.old={artist:A.artist,album:A.title,year:String(A.year||'')};
+    for(const k of ['edArtist','edAlbum','edYear'])$(k).disabled=false;
+    const n=A.tracks.filter(x=>!isMp3(x)).length;$('edNote').textContent='Vale para as '+n2(A.tracks.length,'música','músicas')+' do álbum.'+(n?' '+n2(n,'arquivo que não é MP3 vai','arquivos que não são MP3 vão')+' ficar como está.':'');
+  }
+  if(!d.open)d.showModal();
+}
+$('edCancel').onclick=$('edPermNo').onclick=()=>{ED=null;$('edDlg').close()};
+$('edPermOk').onclick=()=>{audio.pause();login(true)};
+$('edSug').onclick=()=>{const t=ED?.t;if(!t)return;const n=($('edTitle').value||t.title).replace(/[\\/:*?"<>|]/g,'').trim();
+  $('edFile').value=(t.track?String(t.track).padStart(2,'0')+' - ':'')+n};
+function editErr(e){
+  if(e instanceof LoginNeeded)return fail(e);
+  if(e.status===403||e.code==='accessDenied'){LS.del('rw');$('edForm').hidden=true;$('edPerm').hidden=false;return}
+  $('edErr').textContent=e.status===409||e.code==='nameAlreadyExists'?'Já existe um arquivo com esse nome nesta pasta.':
+    e.status===412?'O arquivo mudou no OneDrive enquanto você editava. Feche e tente de novo.':e instanceof TypeError?'Sem conexão. Verifique a internet.':e.message;
+}
+async function remember(t,j){ // guarda o que foi gravado até o OneDrive reler as tags do arquivo
+  const ed=await DB.get('edits').catch(()=>null)||{};t.tag=j?.cTag||t.tag;
+  ed[t.id]={tag:t.tag,v:{title:t.title,artist:t.artist,aa:t.aa,album:t.album,year:t.year}};await DB.set('edits',ed).catch(()=>{});
+}
+async function saveTags(t,vals){
+  const j=await retag(t.id,vals);
+  for(const k of ['title','artist','aa','album'])if(vals[k]!==undefined)t[k]=vals[k];if(vals.year!==undefined)t.year=+vals.year||0;
+  await remember(t,j);
+}
+$('edForm').onsubmit=async e=>{
+  e.preventDefault();const o=ED;if(!o)return;const t=o.t,A=o.A;$('edErr').textContent='';
+  const v={title:$('edTitle').value.trim(),artist:$('edArtist').value.trim(),album:$('edAlbum').value.trim(),year:$('edYear').value.trim()};
+  if(v.year&&!/^\d{4}$/.test(v.year))return $('edErr').textContent='Escreva o ano com 4 números, como 1986.';
+  if(t&&!v.title)return $('edErr').textContent='A música precisa de um nome.';
+  const ch={};for(const k in o.old)if(v[k]!==o.old[k])ch[k]=v[k];
+  const file=t?$('edFile').value.trim():'',newName=t&&file!==o.file;
+  if(newName&&(!file||BADNAME.test(file)))return $('edErr').textContent='O nome do arquivo não pode ficar vazio nem ter \\ / : * ? " < > |';
+  if(!Object.keys(ch).length&&!newName){ED=null;$('edDlg').close();return}
+  $('edSave').disabled=true;const key=view()?.t==='album'?view().k:null;let done=0;
+  try{
+    if(t){
+      if(Object.keys(ch).length){$('edNote').textContent='Gravando as informações no arquivo…';await saveTags(t,ch)}
+      if(newName){$('edNote').textContent='Mudando o nome do arquivo…';const old=t.name,j=await rename(t.id,file+o.ext);t.name=j.name;
+        if(t.tag&&j.cTag&&(await DB.get('edits').catch(()=>null))?.[t.id])await remember(t,j);
+        if(t.lrc)rename(t.lrc,base(j.name)+'.lrc').catch(x=>console.warn('letra .lrc não renomeada',x)); // a letra acompanha o nome da música
+        if(old&&!old.startsWith(file))S.nextUrl=null}
+    }else{
+      const list=A.tracks.filter(isMp3),oa=A.artist;
+      for(const x of list){
+        const vals={};if('album'in ch)vals.album=ch.album;if('year'in ch)vals.year=ch.year;
+        if('artist'in ch){vals.aa=ch.artist;if(!x.artist||x.artist===oa||A.arts.size<=1)vals.artist=ch.artist}
+        $('edNote').textContent=`Gravando ${done+1} de ${list.length}…`;await saveTags(x,vals);done++;
+      }
+    }
+    index();await DB.set('tracks',S.tracks).catch(()=>{});
+    const f=(t||A.tracks[0]);if(key&&f&&S.albums.has(f.ak)&&(A||!S.albums.has(key)))view().k=f.ak; // o álbum pode ter mudado de nome
+    if(now()&&(t?now()===t:A.tracks.includes(now()))){$('miniT').textContent=$('nowT').textContent=now().title;$('miniA').textContent=$('nowA').textContent=now().artist||now().folder}
+    render();ED=null;$('edDlg').close();toast(t?'Música atualizada':'Álbum atualizado');
+  }catch(err){console.warn(err);editErr(err);if(done){index();DB.set('tracks',S.tracks).catch(()=>{});render();$('edErr').textContent+=` (${n2(done,'música já foi atualizada','músicas já foram atualizadas')})`}}
+  finally{$('edSave').disabled=false;if(!$('edErr').textContent)$('edNote').textContent=''}
+};
+$('nowEd').onclick=()=>{if(now())openEdit({t:now()})};
