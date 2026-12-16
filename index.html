@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css?v=7">
+<link rel="stylesheet" href="app.css?v=8">
 </head>
 <body>
 <main id="setup" class="page" hidden>
@@ -61,8 +61,11 @@
   <button id="more" hidden>Mostrar mais</button>
 </main>
 
-<button id="mini" hidden><span id="miniCov"></span><span><b id="miniT"></b><small id="miniA"></small></span></button>
-<button id="miniPlay" hidden aria-label="Tocar ou pausar"></button>
+<div id="miniBar" hidden>
+  <button id="mini" aria-label="Abrir a música tocando"><span id="miniCov"></span><span><b id="miniT"></b><small id="miniA"></small></span></button>
+  <button id="miniPrev" aria-label="Música anterior"></button><button id="miniPlay" aria-label="Tocar ou pausar"></button><button id="miniNext" aria-label="Próxima música"></button>
+  <button id="miniX" aria-label="Fechar o player">✕</button>
+</div>
 
 <section id="now" hidden aria-label="Tocando agora">
   <header><button id="closeNow" aria-label="Fechar">⌄</button><span class="sp"></span>
@@ -132,6 +135,6 @@
 
 <div id="toast" role="status"></div>
 <audio id="audio" preload="auto"></audio>
-<script src="core.js?v=7"></script><script src="app.js?v=7"></script>
+<script src="core.js?v=8"></script><script src="app.js?v=8"></script>
 </body>
 </html>

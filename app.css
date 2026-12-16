@@ -23,8 +23,10 @@ label{display:block;margin:20px 0 6px;font-weight:600}
 #bar{display:flex;justify-content:space-between;align-items:center;margin:12px 0 4px;color:var(--dim);font-size:.9rem}#bar button{color:var(--ink);font-size:.95rem}
 #groupHead{display:flex;gap:12px;align-items:center;margin-top:12px}#groupHead h2{min-width:0;overflow:hidden;text-overflow:ellipsis}
 #more{width:100%;margin-top:12px}
-#mini{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));height:64px;text-align:left;padding:0 72px 0 16px;background:#2a4037;z-index:3}
-#miniPlay{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));width:48px;padding:0;background:none;z-index:4}
+#miniBar{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));height:64px;background:#2a4037;border-radius:10px;z-index:3;display:flex;align-items:center;padding-right:4px;box-shadow:0 6px 20px #0008}
+#miniBar>button:not(#mini){flex:none;width:44px;min-height:48px;padding:0;background:none}
+#miniPlay{background:var(--hot)!important;color:var(--hotink);border-radius:50%!important;width:44px;min-height:44px!important;height:44px}
+#miniX{color:var(--dim);font-size:1rem}
 #now{position:fixed;inset:0;z-index:5;background:var(--bg);display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 #now header{display:flex;align-items:center;gap:12px;padding:10px 12px}#now header div{flex:1;min-width:0}
 #now header h2,#now header p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}#now header p{color:var(--dim);font-size:.9rem}
@@ -72,7 +74,7 @@ dialog::backdrop{background:#000a}dialog>button{width:100%;margin-top:10px}dialo
 @media(max-width:520px){#albumHead{flex-direction:column;align-items:center;text-align:center}#albCov{width:min(70vw,280px)}#albumHead .row{justify-content:center}}
 #sort{background:var(--up);border:1px solid var(--line);border-radius:10px;min-height:40px;padding:0 8px;color:var(--ink);font:inherit;font-size:.9rem}
 #bar{gap:8px;flex-wrap:wrap}
-#mini{display:flex;align-items:center;gap:12px;padding-left:10px}#mini>span:last-child{min-width:0;flex:1}
+#mini{flex:1;min-width:0;height:100%;background:none;text-align:left;display:flex;align-items:center;gap:12px;padding:0 6px 0 10px}#mini>span:last-child{min-width:0;flex:1}
 #miniCov:empty{display:none}
 #count{margin-right:auto}
 
@@ -122,3 +124,4 @@ dialog::backdrop{background:#000a}dialog>button{width:100%;margin-top:10px}dialo
 @media(orientation:landscape) and (max-height:600px){#nowBody{flex-direction:row;max-width:none}
   #nowArt{width:46%;justify-content:center;flex-direction:row;text-align:left}#bigCov{flex:none;width:min(22vw,calc(100dvh - 240px))}
   #nowLyr{border-top:0;border-left:1px solid var(--line);margin:0}}
+@media(max-width:340px){#miniPrev{display:none}}
