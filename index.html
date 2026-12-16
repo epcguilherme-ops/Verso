@@ -40,9 +40,15 @@
     <button id="menuBtn" aria-label="Opções">⋯</button>
   </header>
   <nav id="tabs" role="tablist">
-    <button role="tab" data-tab="albums">Álbuns</button><button role="tab" data-tab="artists">Artistas</button><button role="tab" data-tab="songs">Músicas</button><button role="tab" data-tab="folders">Pastas</button>
+    <button role="tab" data-tab="artists">Artistas</button><button role="tab" data-tab="albums">Álbuns</button><button role="tab" data-tab="songs">Músicas</button><button role="tab" data-tab="folders">Pastas</button>
   </nav>
   <div id="groupHead" hidden><button id="groupBack">← Voltar</button><h2 id="groupName"></h2></div>
+  <section id="artHead" hidden>
+    <div id="artBg"></div>
+    <button id="artBack" aria-label="Voltar">←</button>
+    <div id="artInfo"><h2 id="artN"></h2><p id="artM"></p>
+      <div class="row"><button id="artPlay" class="play">Tocar</button><button id="artShuf">Aleatório</button></div></div>
+  </section>
   <section id="albumHead" hidden>
     <div id="albCov"></div>
     <div><h2 id="albT"></h2><p id="albA"></p><p id="albM"></p>
