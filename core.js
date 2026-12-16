@@ -1,0 +1,127 @@
+/* Login, OneDrive, armazenamento e letras. Sem dependências externas. */
+'use strict';
+const AUTH='https://login.microsoftonline.com/consumers/oauth2/v2.0', GRAPH='https://graph.microsoft.com/v1.0', LRC='https://lrclib.net/api';
+const SCOPE='Files.Read offline_access';
+const REDIRECT=location.origin+location.pathname.replace(/index\.html$/,'');
+const LS={get:(k,d=null)=>{try{const v=localStorage.getItem('verso.'+k);return v===null?d:JSON.parse(v)}catch{return d}},
+  set:(k,v)=>{try{localStorage.setItem('verso.'+k,JSON.stringify(v))}catch{}},del:k=>{try{localStorage.removeItem('verso.'+k)}catch{}}};
+class LoginNeeded extends Error{}
+
+/* ---------- banco local ---------- */
+const DB={open(){return this.p??=new Promise((ok,no)=>{const r=indexedDB.open('verso',1);
+    r.onupgradeneeded=()=>{r.result.createObjectStore('kv')};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})},
+  async run(mode,fn){const d=await this.open();return new Promise((ok,no)=>{const t=d.transaction('kv',mode),q=fn(t.objectStore('kv'));
+    t.oncomplete=()=>ok(q.result);t.onerror=t.onabort=()=>no(t.error)})},
+  get(k){return this.run('readonly',s=>s.get(k))},set(k,v){return this.run('readwrite',s=>s.put(v,k))},clear(){return this.run('readwrite',s=>s.clear())}};
+
+/* ---------- login (código de autorização + PKCE) ---------- */
+const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+async function login(){
+  const v=b64(crypto.getRandomValues(new Uint8Array(48))),state=b64(crypto.getRandomValues(new Uint8Array(16)));
+  const ch=b64(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)));
+  LS.set('pkce',{v,state});
+  location.assign(AUTH+'/authorize?'+new URLSearchParams({client_id:LS.get('client'),response_type:'code',redirect_uri:REDIRECT,
+    response_mode:'query',scope:SCOPE,state,code_challenge:ch,code_challenge_method:'S256'}));
+}
+async function tokenCall(p){
+  const r=await fetch(AUTH+'/token',{method:'POST',body:new URLSearchParams({client_id:LS.get('client'),scope:SCOPE,...p})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){const e=new Error(j.error_description||('Erro '+r.status));e.code=j.error;throw e}
+  const old=LS.get('tok')||{};
+  LS.set('tok',{at:j.access_token,exp:Date.now()+(j.expires_in-120)*1e3,rt:j.refresh_token||old.rt,born:p.grant_type==='authorization_code'?Date.now():old.born});
+}
+async function finishLogin(){ // true se acabou de voltar da tela da Microsoft
+  const q=new URLSearchParams(location.search);if(!q.has('code')&&!q.has('error'))return false;
+  const s=LS.get('pkce');LS.del('pkce');history.replaceState(null,'',REDIRECT);
+  if(q.has('error'))throw new Error(q.get('error_description')||q.get('error'));
+  if(!s||s.state!==q.get('state'))throw new Error('O login não foi reconhecido. Tente de novo.');
+  await tokenCall({grant_type:'authorization_code',code:q.get('code'),redirect_uri:REDIRECT,code_verifier:s.v});return true;
+}
+let refreshing=null;
+async function token(force){
+  const t=LS.get('tok');if(!t)throw new LoginNeeded('login');
+  if(!force&&t.exp>Date.now())return t.at;
+  refreshing??=tokenCall({grant_type:'refresh_token',refresh_token:t.rt}).catch(e=>{if(e.code)throw new LoginNeeded(e.message);throw e}).finally(()=>{refreshing=null});
+  await refreshing;return LS.get('tok').at;
+}
+const loginAge=()=>Date.now()-(LS.get('tok')?.born||0);
+
+/* ---------- OneDrive ---------- */
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function graph(path){
+  const url=path.startsWith('https:')?path:GRAPH+path;
+  if(!url.startsWith(GRAPH+'/'))throw new Error('Endereço inesperado');
+  for(let n=0;;n++){
+    const r=await fetch(url,{headers:{Authorization:'Bearer '+await token(n===1&&graph.denied)}});
+    graph.denied=r.status===401;
+    if(r.ok)return r.json();
+    if(n<4&&(r.status===429||r.status>=500||(r.status===401&&n===0))){if(r.status!==401)await sleep(Math.min(30,+r.headers.get('Retry-After')||2**n)*1e3);continue}
+    if(r.status===401)throw new LoginNeeded('login');
+    const e=new Error('OneDrive respondeu com erro '+r.status);e.status=r.status;throw e;
+  }
+}
+async function children(id){
+  const out=[];let u=id==='root'?'/me/drive/root/children?$top=200':`/me/drive/items/${encodeURIComponent(id)}/children?$top=200`;
+  while(u){const j=await graph(u);out.push(...j.value);u=j['@odata.nextLink']}return out;
+}
+const fileUrl=async id=>{const j=await graph('/me/drive/items/'+encodeURIComponent(id));const u=j['@microsoft.graph.downloadUrl'];if(!u)throw new Error('O OneDrive não liberou este arquivo');return u};
+const AUDIO=/\.(mp3|m4a|aac|flac|ogg|opus|wav)$/i, base=n=>n.replace(/\.[^.]+$/,'');
+function toTrack(f,path){
+  const a=f.audio||{};let title=(a.title||'').trim(),artist=(a.artist||a.albumArtist||'').trim();
+  if(!title){const n=base(f.name).replace(/^\d{1,3}\s*[-._]\s*/,'').replace(/^\d{2}\s+/,'').replace(/_/g,' ');const m=n.match(/^(.+?)\s+[-–]\s+(.+)$/);
+    if(m){artist||=m[1].trim();title=m[2].trim()}else title=n.trim()}
+  return{id:f.id,title,artist,album:(a.album||'').trim(),track:a.track||0,disc:a.disc||0,dur:a.duration?a.duration/1e3:0,folder:path,lrc:null};
+}
+async function scan(root,onProgress){
+  const tracks=[],q=[{id:root.id,path:root.name}];let busy=0,err=null;
+  await Promise.all([0,1,2,3].map(async()=>{
+    while(!err&&(q.length||busy)){
+      const d=q.shift();if(!d){await sleep(40);continue}
+      busy++;
+      try{const kids=await children(d.id),lrc=new Map();
+        for(const k of kids)if(k.file&&/\.lrc$/i.test(k.name))lrc.set(base(k.name).toLowerCase(),k.id);
+        for(const k of kids){if(k.folder)q.push({id:k.id,path:d.path+' / '+k.name});
+          else if(k.file&&AUDIO.test(k.name)){const t=toTrack(k,d.path);t.lrc=lrc.get(base(k.name).toLowerCase())||null;tracks.push(t)}}
+        onProgress(tracks.length);
+      }catch(e){err=e}finally{busy--}
+    }}));
+  if(err)throw err;
+  const c=new Intl.Collator('pt-BR',{sensitivity:'base',numeric:true});
+  return tracks.sort((a,b)=>c.compare(a.title,b.title)||c.compare(a.artist,b.artist));
+}
+
+/* ---------- letras ---------- */
+function parseLrc(txt){
+  const out=[];let off=0;
+  for(const l of txt.replace(/^﻿/,'').split(/\r?\n/)){
+    const o=l.match(/^\[offset:\s*([+-]?\d+)\s*\]/i);if(o){off=+o[1]/1e3;continue}
+    const st=[...l.matchAll(/\[(\d+):(\d{1,2})(?:[.:](\d{1,3}))?\]/g)];if(!st.length)continue;
+    const text=l.replace(/\[[^\]]*\]/g,'').replace(/<\d+:\d+(?:[.:]\d+)?>/g,'').trim();
+    for(const m of st)out.push({t:Math.max(0,+m[1]*60+ +m[2]+(m[3]?+('0.'+m[3]):0)-off),text});
+  }
+  return out.sort((a,b)=>a.t-b.t);
+}
+const norm=s=>(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const clean=s=>s.replace(/\s*[([][^)\]]*(remaster|official|oficial|audio|video|clipe|lyric|letra|explicit|bonus)[^)\]]*[)\]]/gi,'').replace(/\s+-\s+.*remaster.*$/i,'').trim()||s;
+async function lrclib(path,p){
+  const r=await fetch(LRC+path+'?'+new URLSearchParams(p),{headers:{'Lrclib-Client':'Verso (uso pessoal)'}});
+  if(r.status===404)return null;if(!r.ok)throw new Error('Serviço de letras fora do ar ('+r.status+')');return r.json();
+}
+const fromApi=j=>({synced:j.syncedLyrics||null,plain:j.plainLyrics||null,instrumental:!!j.instrumental,src:'LRCLIB'});
+const searchLyrics=q=>lrclib('/search',{q});
+async function findLyrics(t,dur){
+  const key='lyr:'+t.id,c=await DB.get(key).catch(()=>null);
+  if(c&&(c.manual||!(t.lrc&&c.lrcId!==t.lrc))&&!(c.miss&&Date.now()-c.miss>7*864e5))return c;
+  const keep=async v=>{v.offset=c?.offset||0;await DB.set(key,v).catch(()=>{});return v};
+  if(t.lrc)try{const r=await fetch(await fileUrl(t.lrc));if(r.ok){const x=await r.text();return keep(parseLrc(x).length?{synced:x,lrcId:t.lrc,src:'arquivo .lrc'}:{plain:x,lrcId:t.lrc,src:'arquivo .lrc'})}}catch(e){if(e instanceof LoginNeeded)throw e}
+  const title=clean(t.title),d=Math.round(dur||t.dur||0);let hit=null;
+  if(t.artist&&t.album&&d)hit=await lrclib('/get',{track_name:title,artist_name:t.artist,album_name:t.album,duration:d});
+  if(!hit||(!hit.syncedLyrics&&!hit.instrumental)){
+    const list=(await lrclib('/search',t.artist?{track_name:title,artist_name:t.artist}:{q:title}))||[];
+    const score=x=>{const a=norm(x.trackName)===norm(title)?2:0,b=t.artist&&(norm(x.artistName).includes(norm(t.artist))||norm(t.artist).includes(norm(x.artistName)))?2:0;
+      const gap=d&&x.duration?Math.abs(x.duration-d):5;return{x,ok:a&&(b||!t.artist)&&(t.artist?gap<=8:d&&gap<=2),s:a+b+(x.syncedLyrics?3:0)-gap/3}};
+    const best=list.map(score).filter(o=>o.ok).sort((a,b)=>b.s-a.s)[0];
+    if(best&&(!hit||best.x.syncedLyrics))hit=best.x;
+  }
+  return keep(hit?fromApi(hit):{miss:Date.now()});
+}

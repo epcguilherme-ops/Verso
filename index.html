@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Verso</title>
+<meta name="theme-color" content="#14201c">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https:; media-src https: blob:; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main id="setup" class="page" hidden>
+  <h1>Verso</h1>
+  <p>Suas MP3 do OneDrive, com a letra acompanhando.</p>
+  <form id="setupForm">
+    <label for="clientId">ID do aplicativo (cliente)</label>
+    <input id="clientId" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="00000000-0000-0000-0000-000000000000">
+    <p id="setupErr" class="err" role="alert"></p>
+    <label for="redir">URI de redirecionamento para registrar na Microsoft</label>
+    <div class="row"><input id="redir" readonly><button type="button" id="copyRedir">Copiar</button></div>
+    <button class="primary">Entrar com a Microsoft</button>
+  </form>
+  <p class="note">O ID não é uma senha. O app só pede permissão de leitura dos seus arquivos.</p>
+</main>
+
+<main id="picker" class="page" hidden>
+  <h1>Pasta das músicas</h1>
+  <p id="crumb" class="note"></p>
+  <ul id="folders" class="list"></ul>
+  <button id="useFolder" class="primary">Usar esta pasta</button>
+</main>
+
+<main id="library" hidden>
+  <header>
+    <input id="search" type="search" placeholder="Buscar música, artista ou álbum" aria-label="Buscar">
+    <button id="menuBtn" aria-label="Opções">⋯</button>
+  </header>
+  <nav id="tabs" role="tablist">
+    <button role="tab" data-tab="songs">Músicas</button><button role="tab" data-tab="artists">Artistas</button><button role="tab" data-tab="albums">Álbuns</button><button role="tab" data-tab="folders">Pastas</button>
+  </nav>
+  <div id="groupHead" hidden><button id="groupBack">← Voltar</button><h2 id="groupName"></h2></div>
+  <div id="bar"><span id="count"></span><button id="shuffleAll">Tocar no aleatório</button></div>
+  <ul id="items" class="list"></ul>
+  <button id="more" hidden>Mostrar mais</button>
+</main>
+
+<button id="mini" hidden><span><b id="miniT"></b><small id="miniA"></small></span></button>
+<button id="miniPlay" hidden aria-label="Tocar ou pausar"></button>
+
+<section id="now" hidden aria-label="Tocando agora">
+  <header><button id="closeNow" aria-label="Fechar">⌄</button><div><h2 id="nowT"></h2><p id="nowA"></p></div><button id="lyrBtn">Letra</button></header>
+  <div id="lyrics" tabindex="0" aria-label="Letra"></div>
+  <button id="follow" hidden>Voltar ao trecho atual</button>
+  <footer>
+    <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Posição na música">
+    <div id="times"><span id="tCur">0:00</span><span id="tDur">0:00</span></div>
+    <div id="ctl">
+      <button id="shuf" aria-label="Aleatório" aria-pressed="false"></button>
+      <button id="prev" aria-label="Anterior"></button>
+      <button id="play" aria-label="Tocar"></button>
+      <button id="next" aria-label="Próxima"></button>
+      <button id="rep" aria-label="Repetir" aria-pressed="false"></button>
+    </div>
+  </footer>
+</section>
+
+<dialog id="menu">
+  <h2>Opções</h2>
+  <button data-act="rescan">Atualizar biblioteca</button>
+  <button data-act="folder">Trocar de pasta</button>
+  <button data-act="logout">Sair e apagar dados do aparelho</button>
+  <button data-act="close">Fechar</button>
+</dialog>
+
+<dialog id="lyrDlg">
+  <h2>Ajustar a letra</h2>
+  <div class="row"><button id="offM">Atrasar</button><output id="offV"></output><button id="offP">Adiantar</button></div>
+  <form id="lyrForm"><label for="lyrQ">Procurar outra letra</label>
+    <div class="row"><input id="lyrQ"><button>Buscar</button></div></form>
+  <ul id="lyrRes" class="list"></ul>
+  <button id="lyrClose">Fechar</button>
+</dialog>
+
+<div id="toast" role="status"></div>
+<audio id="audio" preload="auto"></audio>
+<script src="core.js"></script><script src="app.js"></script>
+</body>
+</html>

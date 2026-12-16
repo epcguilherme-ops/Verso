@@ -1,0 +1,43 @@
+# Verso
+
+Toca as MP3 do seu OneDrive e mostra a letra sincronizada. Uso pessoal. Faça a instalação no computador; leva uns 20 minutos.
+
+## 1. Publicar no GitHub Pages
+
+1. Em github.com, crie um repositório **público** chamado `verso`.
+2. Em **Add file > Upload files**, envie todos os arquivos desta pasta (os arquivos soltos, não a pasta nem o .zip).
+3. Em **Settings > Pages**, escolha **Deploy from a branch**, `main`, `/ (root)` e salve.
+4. Em alguns minutos o app abre em `https://SEU-USUARIO.github.io/verso/`.
+
+O repositório é público, mas contém só o código. Suas músicas, seu login e o ID do aplicativo não ficam nele.
+
+## 2. Registrar na Microsoft
+
+Os nomes dos menus podem mudar um pouco.
+
+1. Abra o endereço do app e copie a **URI de redirecionamento** mostrada na tela.
+2. Entre em https://entra.microsoft.com com sua conta **pessoal**. Se aparecer que você não tem um diretório, crie antes uma conta gratuita do Azure (o cadastro pode pedir telefone e cartão).
+3. Vá em **Registros de aplicativo > Novo registro**.
+   - Nome: `Verso`
+   - Tipos de conta: **somente contas pessoais da Microsoft**
+   - URI de redirecionamento: plataforma **Aplicativo de página única (SPA)** e cole o endereço copiado, com a barra no final
+4. Registre e copie o **ID do aplicativo (cliente)**. Não é preciso criar segredo.
+
+## 3. Usar no celular
+
+1. Abra o endereço no Chrome do Android, cole o ID e entre com a Microsoft.
+2. Escolha a pasta das músicas.
+3. No menu do Chrome, toque em **Adicionar à tela inicial > Instalar**.
+4. Se a música parar com a tela apagada: Configurações > Apps > Chrome > Bateria > **Sem restrições**.
+
+## Letras
+
+Ordem de busca: arquivo `.lrc` com o mesmo nome e na mesma pasta da MP3, depois o LRCLIB. Para o LRCLIB, o app envia artista, título, álbum e duração da música, nada mais.
+Se vier a letra errada ou fora do tempo, use o botão **Letra**.
+Sem tags na MP3, o app usa o nome do arquivo no formato `Artista - Título.mp3`.
+
+## Problemas comuns
+
+- **redirect_uri inválida:** o endereço registrado tem que ser idêntico ao mostrado no app, e do tipo SPA (não "Web").
+- **Músicas novas não aparecem:** menu ⋯ > Atualizar biblioteca.
+- **Pede login de novo:** a Microsoft limita o login de apps web a 24 horas. O app renova ao abrir; às vezes basta tocar na sua conta.
