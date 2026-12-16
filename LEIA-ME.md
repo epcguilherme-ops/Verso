@@ -30,6 +30,13 @@ Os nomes dos menus podem mudar um pouco.
 3. No menu do Chrome, toque em **Adicionar à tela inicial > Instalar**.
 4. Se a música parar com a tela apagada: Configurações > Apps > Chrome > Bateria > **Sem restrições**.
 
+## Artistas
+
+O app abre na aba **Artistas**, em ordem alfabética, cada um com uma foto de divulgação. Tocar no artista abre uma página com a foto grande e os álbuns dele.
+A foto vem do TheAudioDB (fotos enviadas pela comunidade) ou, se não houver, da Wikipédia. Na primeira vez as fotos aparecem aos poucos; depois ficam guardadas no aparelho.
+Para usar uma foto sua, salve `artist.jpg` na pasta do artista (por exemplo `Músicas/Legião Urbana/artist.jpg`) e use ⋯ > Atualizar biblioteca.
+Os artistas seguem a tag artista do álbum, então participações especiais não viram artistas separados.
+
 ## Estante de álbuns
 
 A aba **Álbuns** mostra as capas. Tocar em uma capa abre o álbum com as faixas em ordem.

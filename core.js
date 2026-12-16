@@ -74,7 +74,7 @@ function toTrack(f,path){
 }
 // Capa salva na pasta do álbum (o Picard grava cover.jpg). Fotos soltas em pastas cheias de imagens são ignoradas.
 function coverFile(kids){
-  const im=kids.filter(k=>k.file&&/\.(jpe?g|png|webp)$/i.test(k.name));
+  const im=kids.filter(k=>k.file&&/\.(jpe?g|png|webp)$/i.test(k.name)&&!/^(artist|artista|fanart)\./i.test(k.name));
   return(im.find(k=>/^(cover|folder|front|capa|frente)\b/i.test(k.name))||im.find(k=>/albumart.*large|^album/i.test(k.name))||im.find(k=>/albumart/i.test(k.name))||(im.length<=2?im[0]:null))?.id||null;
 }
 // Miniatura que o OneDrive gera: para MP3 é a capa gravada nas tags; para imagem, a própria imagem.
@@ -82,13 +82,15 @@ async function thumbUrl(id){
   try{const j=await graph(`/me/drive/items/${encodeURIComponent(id)}/thumbnails`),t=j.value?.[0];return(t?.large||t?.medium)?.url||null}
   catch(e){if(e.status===404)return null;throw e}
 }
+// Foto do artista salva na pasta dele (artist.jpg, como no Kodi e no Plex): tem prioridade sobre a da internet.
+const artistFile=kids=>kids.find(k=>k.file&&/^(artist|artista|fanart)\.(jpe?g|png|webp)$/i.test(k.name))?.id||null;
 async function scan(root,onProgress){
-  const tracks=[],q=[{id:root.id,path:root.name}];let busy=0,err=null;
+  const tracks=[],arts=[],q=[{id:root.id,path:root.name}];let busy=0,err=null;scan.arts=arts;
   await Promise.all([0,1,2,3].map(async()=>{
     while(!err&&(q.length||busy)){
       const d=q.shift();if(!d){await sleep(40);continue}
       busy++;
-      try{const kids=await children(d.id),lrc=new Map(),img=coverFile(kids);
+      try{const kids=await children(d.id),lrc=new Map(),img=coverFile(kids),ai=artistFile(kids);if(ai)arts.push({path:d.path,id:ai});
         for(const k of kids)if(k.file&&/\.lrc$/i.test(k.name))lrc.set(base(k.name).toLowerCase(),k.id);
         for(const k of kids){if(k.folder)q.push({id:k.id,path:d.path+' / '+k.name});
           else if(k.file&&AUDIO.test(k.name)){const t=toTrack(k,d.path);t.img=img;t.lrc=lrc.get(base(k.name).toLowerCase())||null;tracks.push(t)}}
@@ -99,6 +101,38 @@ async function scan(root,onProgress){
   const c=new Intl.Collator('pt-BR',{sensitivity:'base',numeric:true});
   return tracks.sort((a,b)=>c.compare(a.title,b.title)||c.compare(a.artist,b.artist));
 }
+
+/* ---------- fotos de artistas ---------- */
+// TheAudioDB (fotos de divulgação feitas pela comunidade); se não achar, a foto do verbete na Wikipédia.
+// A chave gratuita aceita 30 consultas por minuto: as buscas saem uma de cada vez, com intervalo.
+const ADB='https://www.theaudiodb.com/api/v1/json/123/search.php?s=';
+let adbNext=0;
+async function audioDb(name){
+  for(let n=0;n<3;n++){
+    const w=Math.max(0,adbNext-Date.now());adbNext=Math.max(Date.now(),adbNext)+2100;if(w)await sleep(w);
+    const r=await fetch(ADB+encodeURIComponent(name));
+    if(r.status===429){adbNext=Date.now()+3e4;continue}
+    if(!r.ok)throw new Error('TheAudioDB '+r.status);
+    const l=(await r.json().catch(()=>null))?.artists||[],a=l.find(x=>norm(x.strArtist)===norm(name))||(l.length===1?l[0]:null);
+    if(!a?.strArtistThumb&&!a?.strArtistFanart)return null;
+    const th=a.strArtistThumb,fa=a.strArtistFanart||a.strArtistFanart2;
+    return{thumb:th?th+'/medium':fa+'/medium',fan:fa||th,src:'TheAudioDB'};
+  }
+  throw new Error('TheAudioDB ocupado');
+}
+const MUSICAL=/\b(band|banda|grupo|group|cantor|cantora|singer|songwriter|compositor|compositora|músic|music|rapper|duo|dupla|trio|orquestra|orchestra|DJ|pianist|guitarr|guitarist|violonista|sambista|instrumentist|vocalist|conjunto|ensemble|artista)/i;
+async function wikiPhoto(name){
+  for(const lang of ['pt','en']){
+    const r=await fetch(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(name.replace(/ /g,'_'))}`);
+    if(r.status===404)continue;if(!r.ok)throw new Error('Wikipédia '+r.status);
+    const j=await r.json();if(j.type!=='standard'||!MUSICAL.test((j.description||'')+' '+(j.extract||'').slice(0,200)))continue;
+    const o=j.originalimage,t=j.thumbnail?.source;if(!o&&!t)continue;
+    const big=o&&Math.max(o.width,o.height)<=2200?o.source:t;return{thumb:t||big,fan:big,src:'Wikipédia'};
+  }
+  return null;
+}
+const NOPHOTO=/^(v[aá]rios|various|artista desconhecido|unknown|diversos)/i;
+async function artistPhoto(name){if(NOPHOTO.test(name))return null;return await audioDb(name)||await wikiPhoto(name)}
 
 /* ---------- letras ---------- */
 function parseLrc(txt){
