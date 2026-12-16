@@ -4,7 +4,7 @@ const I={play:'M8 5v14l11-7z',pause:'M6 5h4v14H6zm8 0h4v14h-4z',prev:'M6 6h2v12H
  shuf:'M10.6 9.2 5.4 4 4 5.4l5.2 5.2zM14.5 4l2 2L4 18.6 5.4 20 18 7.5l2 2V4zm.3 9.4-1.4 1.4 3.1 3.1-2 2.1H20v-5.5l-2 2z',rep:'M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z'};
 const icon=(el,n)=>{el.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n]}"/></svg>`};
 const S={tracks:[],albums:new Map(),tab:'artists',artists:new Map(),arts:[],sort:LS.get('sort','artist'),stack:[],vis:[],limit:150,queue:[],order:[],pos:-1,shuffle:LS.get('shuffle',false),repeat:LS.get('repeat','off'),
- nv:LS.get('nowView','art')==='lyr'?'lyr':'art',lyr:null,lines:[],cur:-1,follow:true,nextUrl:null,loadId:0,retry:0};
+ lyr:null,lines:[],cur:-1,follow:true,nextUrl:null,loadId:0,retry:0};
 const now=()=>S.queue[S.order[S.pos]];
 const fmt=s=>!isFinite(s)?'0:00':Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 let tt;const toast=m=>{$('toast').textContent=m;$('toast').classList.add('show');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('show'),4500)};
@@ -324,26 +324,20 @@ $('rep').onclick=()=>{S.repeat={off:'all',all:'one',one:'off'}[S.repeat];LS.set(
 if('mediaSession'in navigator)for(const [a,f] of [['play',toggle],['pause',()=>audio.pause()],['nexttrack',()=>go(1)],['previoustrack',()=>go(-1)],['seekto',d=>{audio.currentTime=d.seekTime}]])try{navigator.mediaSession.setActionHandler(a,f)}catch{}
 
 function paint(t){$('mini').hidden=$('miniPlay').hidden=false;info(t);
-  const A=S.albums.get(t.ak);$('miniCov').replaceChildren(...A?[cover(A,'sm')]:[]);$('nowCov').replaceChildren(...A?[cover(A,'sm')]:[]);$('bigCov').replaceChildren(...A?[cover(A,'big')]:[]);
+  const A=S.albums.get(t.ak);$('miniCov').replaceChildren(...A?[cover(A,'sm')]:[]);$('bigCov').replaceChildren(...A?[cover(A,'big')]:[]);
   if(A&&'mediaSession'in navigator)artwork(A).then(u=>{if(u&&now()===t)navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album,artwork:[{src:u,sizes:'480x480',type:'image/jpeg'}]})});
   $('tDur').textContent=fmt(t.dur);$('tCur').textContent='0:00';$('seek').value=0;document.title=t.title+' · Verso';
   if('mediaSession'in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album,artwork:[{src:'icon-512.png',sizes:'512x512',type:'image/png'}]});
   render()}
 // Nome, artista, álbum e ano da música tocando (embaixo da capa grande).
 function info(t=now()){if(!t)return;const A=S.albums.get(t.ak),ar=t.artist||A?.artist||t.folder,y=t.year||A?.year||'';
-  $('miniT').textContent=$('nowT').textContent=$('lyrT').textContent=t.title;$('miniA').textContent=$('nowA').textContent=$('lyrA').textContent=ar;
+  $('miniT').textContent=$('nowT').textContent=t.title;$('miniA').textContent=$('nowA').textContent=ar;
   $('nowAl').textContent=t.album||A?.title||'';$('nowY').textContent=y}
-// Capa grande ou letra: a escolha fica guardada.
-function nowView(v){S.nv=v;LS.set('nowView',v);$('nowArt').hidden=v!=='art';$('nowLyr').hidden=v!=='lyr';
-  for(const b of $('nowTabs').children)b.setAttribute('aria-selected',b.dataset.v===v);
-  if(v==='lyr'){S.cur=-1;sync();wake()}else{lock?.release();lock=null}}
-for(const b of $('nowTabs').children)b.onclick=()=>nowView(b.dataset.v);
-$('bigCov').onclick=()=>nowView('lyr');
-function openNow(){if($('now').hidden){$('now').hidden=false;document.body.style.overflow='hidden';history.pushState({now:1},'');nowView(S.nv)}}
+function openNow(){if($('now').hidden){$('now').hidden=false;document.body.style.overflow='hidden';history.pushState({now:1},'');S.cur=-1;sync();wake()}}
 function closeNow(){$('now').hidden=true;document.body.style.overflow='';lock?.release();lock=null}
 $('mini').onclick=openNow;$('closeNow').onclick=()=>history.back();
 // Mantém a tela acesa só enquanto a letra está aberta.
-let lock=null;async function wake(){try{if(!$('now').hidden&&S.nv==='lyr'&&!document.hidden&&(!lock||lock.released))lock=await navigator.wakeLock.request('screen')}catch{}}
+let lock=null;async function wake(){try{if(!$('now').hidden&&!document.hidden&&(!lock||lock.released))lock=await navigator.wakeLock.request('screen')}catch{}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){wake();S.cur=-1;sync()}});
 
 /* ---------- letra na tela ---------- */
@@ -363,7 +357,7 @@ function setLyrics(l){
   else msg('Letra não encontrada.',()=>$('lyrBtn').click()),$('lyrics').lastChild.textContent='Procurar manualmente';
 }
 function sync(){
-  if(!S.lines.length||$('now').hidden||S.nv!=='lyr'||document.hidden)return;const c=audio.currentTime+(S.lyr.offset||0)+.15;
+  if(!S.lines.length||$('now').hidden||document.hidden)return;const c=audio.currentTime+(S.lyr.offset||0)+.15;
   let lo=0,hi=S.lines.length;while(lo<hi){const m=lo+hi>>1;S.lines[m].t<=c?lo=m+1:hi=m}
   const i=lo-1;if(i===S.cur)return;const jump=S.cur<0;S.cur=i;const ps=$('lyrics').children;
   for(let k=0;k<ps.length;k++)ps[k].className=k===i?'cur':k<i?'past':'';

@@ -73,7 +73,7 @@ dialog::backdrop{background:#000a}dialog>button{width:100%;margin-top:10px}dialo
 #sort{background:var(--up);border:1px solid var(--line);border-radius:10px;min-height:40px;padding:0 8px;color:var(--ink);font:inherit;font-size:.9rem}
 #bar{gap:8px;flex-wrap:wrap}
 #mini{display:flex;align-items:center;gap:12px;padding-left:10px}#mini>span:last-child{min-width:0;flex:1}
-#miniCov:empty,#nowCov:empty{display:none}#nowCov .cov{width:44px;height:44px}
+#miniCov:empty{display:none}
 #count{margin-right:auto}
 
 /* artistas */
@@ -103,21 +103,22 @@ dialog::backdrop{background:#000a}dialog>button{width:100%;margin-top:10px}dialo
 #edDlg input:disabled{opacity:.5}
 #albumHead .row{flex-wrap:wrap}
 
-/* tocando agora: capa grande ou letra */
-#now header{justify-content:space-between}
-#nowTabs{flex:none!important;display:flex;background:var(--up);border-radius:999px;padding:3px}
-#nowTabs button{min-height:40px;border-radius:999px;background:none;color:var(--dim);padding:0 18px;font-size:.95rem}
-#nowTabs [aria-selected=true]{background:var(--ink);color:var(--bg);font-weight:600}
-#nowArt{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:4px 24px 0;text-align:center}
-#bigCov{background:none;padding:0;border-radius:12px;min-height:0;width:min(86vw,520px,max(180px,calc(100dvh - 400px)))}
-#bigCov .cov{width:100%;border-radius:12px;box-shadow:0 12px 40px #000a}#bigCov .cov::before{font-size:5rem}
-#nowInfo{width:100%;max-width:560px;min-width:0}
-#nowInfo h2{font-size:1.55rem;line-height:1.2;font-weight:800;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-#nowInfo p{margin:4px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#nowA{font-size:1.1rem;color:var(--hot)}#nowAl{color:var(--ink);opacity:.85}#nowY{color:var(--dim);font-size:.9rem}
-#nowInfo p:empty{display:none}
-#nowLyr{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
-#lyrHead{display:flex;align-items:center;gap:12px;padding:2px 16px 8px}#lyrHead>div{flex:1;min-width:0}
-#lyrHead b,#lyrHead small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#lyrHead b{font-weight:600}#lyrHead small{color:var(--dim);font-size:.86rem}
+/* tocando agora: capa grande, dados da música e a letra embaixo */
+#now header .sp{flex:1}
 #lyrBtn{font-size:.9rem;min-height:40px}
-@media(orientation:landscape) and (max-height:560px){#nowArt{flex-direction:row;gap:28px;text-align:left}#bigCov{width:min(44vw,calc(100dvh - 230px))}#nowInfo{max-width:420px}}
+#nowBody{flex:1;min-height:0;display:flex;flex-direction:column;width:100%;max-width:760px;margin:0 auto}
+#nowArt{flex:none;display:flex;flex-direction:column;align-items:center;gap:14px;padding:0 24px 6px;text-align:center}
+#bigCov{width:min(78vw,420px,max(140px,calc(100dvh - 560px)))}
+#bigCov .cov{width:100%;border-radius:12px;box-shadow:0 12px 40px #000a}#bigCov .cov::before{font-size:4rem}
+#nowInfo{width:100%;min-width:0}
+#nowInfo h2{font-size:1.35rem;line-height:1.2;font-weight:800;margin:2px 0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#nowInfo p{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nowA{font-size:1rem;color:var(--hot);font-weight:600}#nowAl{opacity:.85;font-size:.95rem}#nowY{color:var(--dim);font-size:.85rem}
+#nowInfo p:empty{display:none}
+#nowLyr{flex:1;min-height:90px;display:flex;flex-direction:column;position:relative;border-top:1px solid var(--line);margin-top:6px}
+#nowLyr #lyrics p{font-size:1.25rem}#nowLyr #lyrics.plain p{font-size:1.05rem}
+#nowLyr #lyrics .msg{margin-top:16px;font-size:1rem}
+#nowLyr #lyrics.sync::before,#nowLyr #lyrics.sync::after{height:30%}
+@media(orientation:landscape) and (max-height:600px){#nowBody{flex-direction:row;max-width:none}
+  #nowArt{width:46%;justify-content:center;flex-direction:row;text-align:left}#bigCov{flex:none;width:min(22vw,calc(100dvh - 240px))}
+  #nowLyr{border-top:0;border-left:1px solid var(--line);margin:0}}
