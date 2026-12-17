@@ -61,14 +61,18 @@ const C=new Intl.Collator('pt-BR',{sensitivity:'base',numeric:true});
 const disc=f=>f.replace(/ \/ (cd|dis[ck]o?|disk)\s*\d+$/i,''); // junta "Álbum / CD1" e "Álbum / CD2"
 // Sem tags, o nome das pastas diz o resto: "Artista / 1986 - Álbum", "Artista - Álbum (1986)" e parecidos.
 const YR=/^(?:(?:19|20)\d\d)$/;
+const GROUP=/^\s*[([]?\s*(19|20)\d\d|\b(albums?|álbu(m|ns)|discograph|discografia|compila|coletâneas?|singles?|eps?|ao vivo|live albums?|bootlegs?|box sets?|studio|est[uú]dio|outros|others|extras?)\b/i;
 function fromFolder(path,root){
-  const p=disc(path).split(' / '),own=p.at(-1),parent=p.length>2||(p.length===2&&p[0]!==root)?p.at(-2):'';
+  const p=disc(path).split(' / '),own=p.at(-1);
   let name=own.replace(/\s*\[[^\]]*(flac|mp3|kbps|320|v0|cd|web|deluxe|remaster)[^\]]*\]/gi,'').trim(),year=0,artist='';
   let m=name.match(/^[([]?((?:19|20)\d\d)[)\]]?\s*[-–.]?\s+(.+)$/);if(m){year=+m[1];name=m[2]}
   m=name.match(/^(.+?)\s*[([]((?:19|20)\d\d)[)\]]\s*$/);if(m){name=m[1];year||=+m[2]}
   m=name.match(/^(.+?)\s+[-–]\s+(.+)$/);if(m&&!YR.test(m[1])){artist=m[1].trim();name=m[2].trim()}
   m=name.match(/^((?:19|20)\d\d)\s+[-–]\s+(.+)$/);if(m){year||=+m[1];name=m[2]}
-  if(!artist&&parent&&!/^(m[uú]sic|music|mp3|albu|álbu|discos?|cds?)/i.test(parent))artist=parent.replace(/^\d+\s*[-.]\s*/,'').trim();
+  // Sobe pelas pastas pulando as de agrupamento ("(1954 - 1962) Capitol albums", "Discografia", "Ao vivo").
+  for(let i=p.length-2,n=0;!artist&&i>=(p[0]===root?1:0)&&n<3;i--,n++){const q=p[i];
+    if(/^(m[uú]sic|music|mp3|discos?$|cds?$)/i.test(q))break;
+    if(GROUP.test(q))continue;artist=q.replace(/^\d+\s*[-.]\s*/,'').trim()}
   return{title:name.trim()||own,artist,year};
 }
 function index(){
@@ -461,11 +465,12 @@ async function openEdit(o){
   ED=o;const t=o.t,A=o.A||S.albums.get(t.ak),d=$('edDlg');
   $('edErr').textContent='';$('edNote').textContent='';$('edSave').disabled=false;
   $('edPerm').hidden=!!LS.get('rw');$('edForm').hidden=!LS.get('rw');
-  $('edH').textContent=t?'Editar música':'Editar álbum';$('edSongBox').hidden=$('edFileBox').hidden=!t;
+  $('edH').textContent=t?'Editar música':'Editar álbum';$('edSongBox').hidden=$('edFileBox').hidden=!t;$('edTracksBox').hidden=!!t;
+  const same=f=>{const s=new Set(A.tracks.map(f));return s.size===1?[...s][0]:null}; // valor igual em todas as faixas, ou nada
   const val=t?{track:num(t.track),title:t.title,artist:t.artist,aa:t.aa,album:t.album||A?.title||'',disc:num(t.disc),year:num(t.year||A?.year)}
-    :{aa:A.artist,album:A.title,disc:'',year:num(A.year)};
-  o.old={};for(const k of F){$(k).value=val[KEY[k]]??'';$(k).disabled=false;if(t||!['edTrack','edTitle','edArtist'].includes(k))o.old[KEY[k]]=$(k).value}
-  $('edDisc').placeholder=t?'':'sem mudança';
+    :{artist:same(x=>x.artist)??'',aa:A.artist,album:A.title,disc:num(same(x=>x.disc)),year:num(A.year)};
+  o.old={};for(const k of F){$(k).value=val[KEY[k]]??'';$(k).disabled=false;if(t||!['edTrack','edTitle'].includes(k))o.old[KEY[k]]=$(k).value}
+  $('edDisc').placeholder=$('edArtist').placeholder=t?'':'vários';if(!t){if(val.disc)$('edDisc').placeholder='';if(val.artist)$('edArtist').placeholder=''}
   if(t){$('edFile').value='';$('edExt').textContent='';
     if(!t.name)try{const j=await item(t.id);t.name=j.name;t.tag??=j.cTag}catch(e){fail(e)}
     if(ED!==o)return;
@@ -473,10 +478,28 @@ async function openEdit(o){
     if(!isMp3(t))$('edNote').textContent='Este arquivo não é MP3: dá para mudar só o nome do arquivo.';
     for(const k of F)$(k).disabled=!isMp3(t);
   }else{
+    await trackRows(o,A);if(ED!==o)return;
     const n=A.tracks.filter(x=>!isMp3(x)).length;$('edNote').textContent='Vale para as '+n2(A.tracks.length,'música','músicas')+' do álbum.'+(n?' '+n2(n,'arquivo que não é MP3 vai','arquivos que não são MP3 vão')+' ficar como está.':'');
   }
   if(!d.open)d.showModal();
 }
+// Lista de faixas do álbum, como a grade do Mp3tag: número, título e nome do arquivo de cada uma.
+async function trackRows(o,A){
+  const box=$('edTracks');box.replaceChildren();
+  const miss=A.tracks.filter(x=>!x.name);if(miss.length)await Promise.all(miss.map(x=>item(x.id).then(j=>{x.name=j.name;x.tag??=j.cTag}).catch(()=>{})));
+  o.rows=A.tracks.map(x=>{
+    const d=document.createElement('div'),n=document.createElement('input'),ti=document.createElement('input'),f=document.createElement('div'),fi=document.createElement('input'),e=document.createElement('span');
+    d.className='trk';f.className='f';n.inputMode='numeric';n.maxLength=3;n.value=num(x.track);n.setAttribute('aria-label','Faixa');
+    ti.value=x.title;ti.setAttribute('aria-label','Título');fi.spellcheck=false;fi.setAttribute('aria-label','Nome do arquivo');
+    const nm=x.name||'',ext=(nm.match(/\.[^.]+$/)||[''])[0];fi.value=nm.slice(0,nm.length-ext.length);e.textContent=ext;
+    if(!isMp3(x))n.disabled=ti.disabled=true;
+    for(const i of [n,ti,fi])i.autocomplete='off';
+    f.append(fi,e);d.append(n,ti,f);box.append(d);
+    return{x,n,ti,fi,ext,old:{track:n.value,title:ti.value,file:fi.value}};
+  });
+}
+$('edNum').onclick=()=>{let k=0;for(const r of ED?.rows||[])if(!r.n.disabled)r.n.value=String(++k)};
+$('edNames').onclick=()=>{for(const r of ED?.rows||[]){const k=+r.n.value,t=r.ti.value.replace(/[\\/:*?"<>|]/g,'').trim()||r.fi.value;r.fi.value=(k?String(k).padStart(2,'0')+' - ':'')+t}};
 $('edCancel').onclick=$('edPermNo').onclick=()=>{ED=null;$('edDlg').close()};
 $('edPermOk').onclick=()=>{audio.pause();login(true)};
 $('edSug').onclick=()=>{const t=ED?.t;if(!t)return;const n=($('edTitle').value||t.title).replace(/[\\/:*?"<>|]/g,'').trim(),k=+$('edTrack').value;
@@ -506,7 +529,14 @@ $('edForm').onsubmit=async e=>{
   const ch={};for(const k in o.old)if(v[k]!==o.old[k])ch[k]=v[k];if(!t&&ch.disc==='')delete ch.disc;
   const file=t?$('edFile').value.trim():'',newName=t&&file!==o.file;
   if(newName&&(!file||BADNAME.test(file)))return $('edErr').textContent='O nome do arquivo não pode ficar vazio nem ter \\ / : * ? " < > |';
-  if(!Object.keys(ch).length&&!newName){ED=null;$('edDlg').close();return}
+  if(!t&&ch.artist==='')delete ch.artist;
+  const rows=[];for(const r of o.rows||[]){const c={track:r.n.value.trim(),title:r.ti.value.trim(),file:r.fi.value.trim()};
+    if(c.track&&!/^\d{1,3}$/.test(c.track))return $('edErr').textContent='Faixa aceita só números.';if(c.track)c.track=String(+c.track);
+    if(!c.title&&!r.ti.disabled)return $('edErr').textContent='Toda música precisa de um título.';
+    if(c.file!==r.old.file&&(!c.file||BADNAME.test(c.file)))return $('edErr').textContent='Nome de arquivo inválido: '+(c.file||'(vazio)');
+    const d={};for(const k of ['track','title'])if(c[k]!==r.old[k])d[k]=c[k];rows.push({r,d,file:c.file!==r.old.file?c.file:null})}
+  if(new Set((o.rows||[]).map(r=>r.fi.value.trim().toLowerCase())).size<(o.rows||[]).length)return $('edErr').textContent='Duas faixas ficaram com o mesmo nome de arquivo.';
+  if(!Object.keys(ch).length&&!newName&&!rows.some(x=>Object.keys(x.d).length||x.file)){ED=null;$('edDlg').close();return}
   $('edSave').disabled=true;const key=view()?.t==='album'?view().k:null;let done=0;
   try{
     if(t){
@@ -516,12 +546,19 @@ $('edForm').onsubmit=async e=>{
         if(t.lrc)rename(t.lrc,base(j.name)+'.lrc').catch(x=>console.warn('letra .lrc não renomeada',x)); // a letra acompanha o nome da música
         if(old&&!old.startsWith(file))S.nextUrl=null}
     }else{
-      const list=A.tracks.filter(isMp3),oa=A.artist;
-      for(const x of list){
-        const vals={};for(const k of ['album','year','disc'])if(k in ch)vals[k]=ch[k];
-        if('aa'in ch){vals.aa=ch.aa;if(!x.artist||x.artist===oa||A.arts.size<=1)vals.artist=ch.aa}
-        $('edNote').textContent=`Gravando ${done+1} de ${list.length}…`;await saveTags(x,vals);done++;
-      }
+      const oa=A.artist,list=rows.filter(({r,d,file})=>file||(isMp3(r.x)&&(Object.keys(ch).length||Object.keys(d).length)));
+      // Renomeia em duas etapas quando um nome novo é o antigo de outra faixa (ex.: trocar a numeração).
+      const taken=new Set(rows.map(y=>y.r.old.file.toLowerCase()));
+      for(const {r,d,file} of list){const x=r.x;
+        $('edNote').textContent=`Gravando ${done+1} de ${list.length}…`;
+        if(isMp3(x)){const vals={...d};for(const k of ['album','year','disc','artist'])if(k in ch)vals[k]=ch[k];
+          if('aa'in ch){vals.aa=ch.aa;if(!('artist'in ch)&&(!x.artist||x.artist===oa||A.arts.size<=1))vals.artist=ch.aa}
+          if(Object.keys(vals).length)await saveTags(x,vals)}
+        if(file){const tmp=taken.has(file.toLowerCase())&&file.toLowerCase()!==r.old.file.toLowerCase();
+          const j=await rename(x.id,(tmp?'~'+Date.now()+'-'+done+' ':'')+file+r.ext);x.name=j.name;if(tmp)r.tmp=file;
+          if(x.lrc)await rename(x.lrc,base(j.name)+'.lrc').catch(()=>{});taken.delete(r.old.file.toLowerCase())}
+        done++}
+      for(const {r} of list)if(r.tmp){const j=await rename(r.x.id,r.tmp+r.ext);r.x.name=j.name;if(r.x.lrc)await rename(r.x.lrc,base(j.name)+'.lrc').catch(()=>{})}
     }
     index();await DB.set('tracks',S.tracks).catch(()=>{});
     const f=(t||A.tracks[0]);if(key&&f&&S.albums.has(f.ak)&&(A||!S.albums.has(key)))view().k=f.ak; // o álbum pode ter mudado de nome
