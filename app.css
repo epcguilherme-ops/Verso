@@ -87,8 +87,9 @@ label{display:block;margin:20px 0 6px;font-weight:600;font-size:14px}
 .cov.art::before{font-size:2.6rem}.cov.art img{object-position:50% 25%}
 
 /* estante de álbuns e artistas: cartões */
-.shelf{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px}
-@media(max-width:420px){.shelf{grid-template-columns:repeat(2,1fr);gap:10px}}
+.shelf{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(160px,100%),1fr));gap:16px}
+@media(max-width:420px){.shelf{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
+.shelf li{min-width:0}
 .shelf button{display:block;width:100%;height:100%;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;text-align:left;font-weight:400}
 .shelf button:hover{background:var(--low)}
 .shelf b,.shelf small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
