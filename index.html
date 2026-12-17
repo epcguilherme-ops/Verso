@@ -4,16 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Verso</title>
-<meta name="theme-color" content="#14201c">
+<meta name="theme-color" content="#f8f9ff">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https:; media-src https: blob:; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css?v=12">
+<link rel="stylesheet" href="app.css?v=13">
 </head>
 <body>
 <main id="setup" class="page" hidden>
+  <img class="logo big" src="icon-192.png" alt="">
   <h1>Verso</h1>
   <p>Suas MP3 do OneDrive, com a letra acompanhando.</p>
   <form id="setupForm">
@@ -34,26 +35,38 @@
   <button id="useFolder" class="primary">Usar esta pasta</button>
 </main>
 
-<main id="library" hidden>
-  <header>
-    <input id="search" type="search" placeholder="Buscar música, artista ou álbum" aria-label="Buscar">
-    <button id="menuBtn" aria-label="Opções">⋯</button>
-  </header>
-  <nav id="tabs" role="tablist">
-    <button role="tab" data-tab="home">Início</button><button role="tab" data-tab="artists">Artistas</button><button role="tab" data-tab="albums">Álbuns</button><button role="tab" data-tab="songs">Músicas</button><button role="tab" data-tab="folders">Pastas</button>
+<div id="library" hidden>
+<aside id="side">
+  <div class="brand"><img class="logo" src="icon-192.png" alt=""><span><b>Verso</b><small>Suas músicas do OneDrive</small></span></div>
+  <nav id="tabs" role="tablist" aria-label="Navegação principal">
+    <button role="tab" data-tab="home"><span class="ms" aria-hidden="true">home</span><span>Início</span></button>
+    <button role="tab" data-tab="artists"><span class="ms" aria-hidden="true">mic</span><span>Artistas</span></button>
+    <button role="tab" data-tab="albums"><span class="ms" aria-hidden="true">album</span><span>Álbuns</span></button>
+    <button role="tab" data-tab="songs"><span class="ms" aria-hidden="true">music_note</span><span>Músicas</span></button>
+    <button role="tab" data-tab="folders"><span class="ms" aria-hidden="true">folder</span><span>Pastas</span></button>
   </nav>
+  <div class="sync"><span class="ms" aria-hidden="true">sync</span><span><b>OneDrive</b><small id="sideS">Biblioteca no aparelho</small></span></div>
+</aside>
+<main id="lib">
+  <header id="top">
+    <img class="logo" src="icon-192.png" alt="">
+    <div class="tt"><h1 id="pageT">Início</h1><p id="pageS"></p></div>
+    <button id="menuBtn" class="ib" aria-label="Opções"><span class="ms" aria-hidden="true">more_horiz</span></button>
+  </header>
+  <label id="sbox"><span class="ms" aria-hidden="true">search</span>
+    <input id="search" type="search" placeholder="Buscar música, artista ou álbum" aria-label="Buscar"></label>
   <div id="home" hidden></div>
-  <div id="groupHead" hidden><button id="groupBack">← Voltar</button><h2 id="groupName"></h2></div>
+  <div id="groupHead" hidden><button id="groupBack" class="ib" aria-label="Voltar"><span class="ms" aria-hidden="true">arrow_back</span></button><h2 id="groupName"></h2></div>
   <section id="artHead" hidden>
     <div id="artBg"></div>
-    <button id="artBack" aria-label="Voltar">←</button>
+    <button id="artBack" class="ib" aria-label="Voltar"><span class="ms" aria-hidden="true">arrow_back</span></button>
     <div id="artInfo"><h2 id="artN"></h2><p id="artM"></p>
       <div class="row"><button id="artPlay" class="play">Tocar</button><button id="artShuf">Aleatório</button></div></div>
   </section>
   <section id="albumHead" hidden>
     <div id="albCov"></div>
     <div><h2 id="albT"></h2><p id="albA"></p><p id="albM"></p>
-      <div class="row"><button id="albPlay" class="play">Tocar</button><button id="albShuf">Aleatório</button><button id="albEd" aria-label="Editar álbum">✎ Editar</button></div></div>
+      <div class="row"><button id="albPlay" class="play">Tocar</button><button id="albShuf">Aleatório</button><button id="albEd" aria-label="Editar álbum"><span class="ms" aria-hidden="true">edit</span> Editar</button></div></div>
   </section>
   <div id="bar"><span id="count"></span>
     <select id="sort" aria-label="Ordenar álbuns" hidden><option value="artist">Por artista</option><option value="title">Por nome</option><option value="year">Mais novos</option></select>
@@ -61,22 +74,35 @@
   <ul id="items" class="list"></ul>
   <button id="more" hidden>Mostrar mais</button>
 </main>
+</div>
 
 <div id="miniBar" hidden>
   <button id="mini" aria-label="Abrir a música tocando"><span id="miniCov"></span><span><b id="miniT"></b><small id="miniA"></small></span></button>
-  <button id="miniPrev" aria-label="Música anterior"></button><button id="miniPlay" aria-label="Tocar ou pausar"></button><button id="miniNext" aria-label="Próxima música"></button>
-  <button id="miniX" aria-label="Fechar o player">✕</button>
+  <div id="miniMid">
+    <div id="miniCtl">
+      <button id="miniShuf" aria-label="Aleatório" aria-pressed="false"></button>
+      <button id="miniPrev" aria-label="Música anterior"></button><button id="miniPlay" aria-label="Tocar ou pausar"></button><button id="miniNext" aria-label="Próxima música"></button>
+      <button id="miniRep" aria-label="Repetir" aria-pressed="false"></button>
+    </div>
+    <div id="miniProg"><span id="mCur">0:00</span><input id="mSeek" type="range" min="0" max="1000" value="0" aria-label="Posição na música"><span id="mDur">0:00</span></div>
+  </div>
+  <div id="miniEnd">
+    <span class="ms vol" aria-hidden="true">volume_up</span><input id="vol" type="range" min="0" max="100" value="100" aria-label="Volume">
+    <button id="miniX" aria-label="Fechar o player"><span class="ms" aria-hidden="true">close</span></button>
+  </div>
 </div>
 
 <section id="now" hidden aria-label="Tocando agora">
-  <header><button id="closeNow" aria-label="Fechar">⌄</button><span class="sp"></span>
-    <button id="lyrBtn">Ajustar letra</button><button id="nowEd" aria-label="Editar música">✎</button></header>
+  <header><button id="closeNow" class="ib" aria-label="Fechar"><span class="ms" aria-hidden="true">expand_more</span></button>
+    <div class="sp"><small>Tocando agora</small><b id="nowFrom"></b></div>
+    <button id="lyrBtn"><span class="ms" aria-hidden="true">lyrics</span><span>Ajustar letra</span></button><button id="nowEd" class="ib" aria-label="Editar música"><span class="ms" aria-hidden="true">edit</span></button></header>
   <div id="nowBody">
     <div id="nowArt">
       <div id="bigCov"></div>
-      <div id="nowInfo"><p id="nowA"></p><h2 id="nowT"></h2><p id="nowAl"></p><p id="nowY"></p></div>
+      <div id="nowInfo"><h2 id="nowT"></h2><p id="nowA"></p><p class="al"><span id="nowAl"></span><span id="nowY"></span></p></div>
     </div>
     <div id="nowLyr">
+      <h3 class="lh">Letra</h3>
       <div id="lyrics" tabindex="0" aria-label="Letra"></div>
       <button id="follow" hidden>Voltar ao trecho atual</button>
     </div>
@@ -144,6 +170,6 @@
 
 <div id="toast" role="status"></div>
 <audio id="audio" preload="auto"></audio>
-<script src="core.js?v=12"></script><script src="app.js?v=12"></script>
+<script src="core.js?v=13"></script><script src="app.js?v=13"></script>
 </body>
 </html>
