@@ -48,9 +48,9 @@ Quando não há capa na pasta nem na MP3, ou falta o ano, o app procura na inter
 
 ## Editar músicas
 
-Toque no **✎** ao lado de uma música (ou na tela da música tocando) para mudar o nome da música, o artista, o álbum, o ano e o nome do arquivo.
-Na página do álbum, **✎ Editar** muda o nome do álbum, o artista e o ano de todas as faixas de uma vez.
-As informações são gravadas dentro da MP3 (tags ID3), no próprio OneDrive, então valem também em outros players. Capa, número da faixa, gênero e o som não mudam.
+Toque no **✎** ao lado de uma música (ou na tela da música tocando) para mudar, como no Mp3tag, o nome do arquivo, a faixa, o título, o artista, o artista do álbum, o álbum, o número do disco e o ano.
+Na página do álbum, **✎ Editar** muda o artista do álbum, o nome do álbum, o número do disco e o ano de todas as faixas de uma vez.
+As informações são gravadas dentro da MP3 (tags ID3), no próprio OneDrive, então valem também em outros players. Capa, gênero e o som não mudam.
 Na primeira edição o app pede permissão para alterar arquivos: você vai para a tela da Microsoft, aceita e volta.
 Se a música tiver um `.lrc` com o mesmo nome, ele é renomeado junto. Arquivos que não são MP3 só podem ter o nome do arquivo trocado.
 

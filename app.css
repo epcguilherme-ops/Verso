@@ -152,3 +152,4 @@ dialog::backdrop{background:#000a}dialog>button{width:100%;margin-top:10px}dialo
 .chips b{display:block;font-size:1.1rem;font-weight:800}.chips small{display:block;opacity:.8;font-size:.82rem}
 #home .empty{color:var(--dim);margin:24px 0}
 #home .list{margin-top:-4px}
+#edDlg .pair{display:flex;gap:12px}#edDlg .pair>div{flex:1;min-width:0}

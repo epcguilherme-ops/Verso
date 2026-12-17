@@ -243,9 +243,11 @@ const ID3=(()=>{
   const enc=(v,s)=>v===4?Uint8Array.from([3,...new TextEncoder().encode(s)]):utf16(s);
   const size=(v,n)=>v===4?[n>>21&127,n>>14&127,n>>7&127,n&127]:[n>>>24&255,n>>16&255,n>>8&255,n&255];
   const latin=(s,n)=>{const o=new Uint8Array(n);[...s.normalize('NFD').replace(/[̀-ͯ]/g,'')].slice(0,n).forEach((c,i)=>{const u=c.charCodeAt(0);o[i]=u<256?u:63});return o};
-  // vals: {title,artist,aa,album,year}; só as chaves presentes mudam; texto vazio apaga a informação.
+  // vals: {title,artist,aa,album,year,track,disc}; só as chaves presentes mudam; texto vazio apaga a informação.
   function write(b,vals){
-    const T=read(b),v=T.ver,YEAR=v===4?'TDRC':'TYER',set={TIT2:vals.title,TPE1:vals.artist,TPE2:vals.aa,TALB:vals.album,[YEAR]:vals.year===undefined?undefined:vals.year?String(vals.year):''};
+    const T=read(b),v=T.ver,YEAR=v===4?'TDRC':'TYER',
+      of=(id,x)=>{if(x===undefined||!x)return x===undefined?undefined:'';const f=T.frames.find(y=>y.id===id),tot=f&&frameText(f.data).match(/\/\s*\d+/);return String(x)+(tot?tot[0].replace(/\s/g,''):'')}, // mantém o "/12" do total
+      set={TIT2:vals.title,TPE1:vals.artist,TPE2:vals.aa,TALB:vals.album,TRCK:of('TRCK',vals.track),TPOS:of('TPOS',vals.disc),[YEAR]:vals.year===undefined?undefined:vals.year?String(vals.year):''};
     let fr=T.frames.filter(f=>!(f.id in set&&set[f.id]!==undefined)&&!(vals.year!==undefined&&(f.id==='TYER'||f.id==='TDRC')));
     const add=Object.entries(set).filter(([,x])=>x).map(([k,x])=>({id:k,fl:[0,0],data:enc(v,x)}));
     fr=[...add,...fr];
