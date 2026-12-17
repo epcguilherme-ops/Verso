@@ -191,7 +191,7 @@ function parseLrc(txt){
 const norm=s=>(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const clean=s=>s.replace(/\s*[([][^)\]]*(remaster|official|oficial|audio|video|clipe|lyric|letra|explicit|bonus)[^)\]]*[)\]]/gi,'').replace(/\s+-\s+.*remaster.*$/i,'').trim()||s;
 async function lrclib(path,p){
-  const r=await fetch(LRC+path+'?'+new URLSearchParams(p),{headers:{'Lrclib-Client':'Verso (uso pessoal)'}});
+  const r=await fetch(LRC+path+'?'+new URLSearchParams(p),{headers:{'Lrclib-Client':'Nami (uso pessoal)'}});
   if(r.status===404)return null;if(!r.ok)throw new Error('Serviço de letras fora do ar ('+r.status+')');return r.json();
 }
 const fromApi=j=>({synced:j.syncedLyrics||null,plain:j.plainLyrics||null,instrumental:!!j.instrumental,src:'LRCLIB'});
@@ -273,7 +273,7 @@ async function retag(id,vals){
   const out=ID3.write(b,vals);
   return graph(`/me/drive/items/${encodeURIComponent(id)}/content`,{method:'PUT',body:new Blob([out],{type:'audio/mpeg'}),headers:{'Content-Type':'audio/mpeg','If-Match':it.eTag}});
 }
-// MP3 alterada depois de ir para o OneDrive (pelo Verso ou por outro programa).
+// MP3 alterada depois de ir para o OneDrive (pelo Nami ou por outro programa).
 const changed=k=>/\.mp3$/i.test(k.name)&&Date.parse(k.lastModifiedDateTime)-Date.parse(k.createdDateTime)>6e4;
 async function firstBytes(url,n){ // primeiros n bytes do arquivo
   const r=await fetch(url,{headers:{Range:'bytes=0-'+(n-1)}});if(!r.ok)throw new Error('Leitura '+r.status);

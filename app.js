@@ -406,7 +406,7 @@ if('mediaSession'in navigator)for(const [a,f] of [['play',toggle],['pause',()=>a
 function paint(t){$('miniBar').hidden=false;info(t);
   const A=S.albums.get(t.ak);$('miniCov').replaceChildren(...A?[cover(A,'sm')]:[]);$('bigCov').replaceChildren(...A?[cover(A,'big')]:[]);
   if(A&&'mediaSession'in navigator)artwork(A).then(u=>{if(u&&now()===t)navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album,artwork:[{src:u,sizes:'480x480',type:'image/jpeg'}]})});
-  $('tDur').textContent=$('mDur').textContent=fmt(t.dur);$('tCur').textContent=$('mCur').textContent='0:00';$('seek').value=$('mSeek').value=0;fill($('seek'));fill($('mSeek'));document.title=t.title+' · Verso';
+  $('tDur').textContent=$('mDur').textContent=fmt(t.dur);$('tCur').textContent=$('mCur').textContent='0:00';$('seek').value=$('mSeek').value=0;fill($('seek'));fill($('mSeek'));document.title=t.title+' · Nami';
   if('mediaSession'in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album,artwork:[{src:'icon-512.png',sizes:'512x512',type:'image/png'}]});
   render()}
 // Nome, artista, álbum e ano da música tocando (embaixo da capa grande).
@@ -415,7 +415,7 @@ function info(t=now()){if(!t)return;const A=S.albums.get(t.ak),ar=t.artist||A?.a
   $('nowAl').textContent=$('nowFrom').textContent=t.album||A?.title||'';$('nowY').textContent=y}
 // Fecha o player: para a música e tira a faixa de baixo.
 function stop(){S.loadId++;audio.pause();audio.removeAttribute('src');audio.load();S.queue=[];S.order=[];S.pos=-1;S.nextUrl=null;
-  $('miniBar').hidden=true;document.title='Verso';if('mediaSession'in navigator){navigator.mediaSession.metadata=null;navigator.mediaSession.playbackState='none'}render()}
+  $('miniBar').hidden=true;document.title='Nami';if('mediaSession'in navigator){navigator.mediaSession.metadata=null;navigator.mediaSession.playbackState='none'}render()}
 function openNow(){if($('now').hidden){$('now').hidden=false;document.body.style.overflow='hidden';history.pushState({now:1},'');S.cur=-1;sync();wake()}}
 function closeNow(){$('now').hidden=true;document.body.style.overflow='';lock?.release();lock=null}
 $('mini').onclick=openNow;$('closeNow').onclick=()=>history.back();
