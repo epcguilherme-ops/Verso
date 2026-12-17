@@ -3,19 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Verso</title>
+<title>Nami</title>
 <meta name="theme-color" content="#f8f9ff">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https:; media-src https: blob:; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css?v=13">
+<link rel="stylesheet" href="app.css?v=14">
 </head>
 <body>
 <main id="setup" class="page" hidden>
   <img class="logo big" src="icon-192.png" alt="">
-  <h1>Verso</h1>
+  <h1>Nami</h1>
   <p>Suas MP3 do OneDrive, com a letra acompanhando.</p>
   <form id="setupForm">
     <label for="clientId">ID do aplicativo (cliente)</label>
@@ -37,7 +37,7 @@
 
 <div id="library" hidden>
 <aside id="side">
-  <div class="brand"><img class="logo" src="icon-192.png" alt=""><span><b>Verso</b><small>Suas músicas do OneDrive</small></span></div>
+  <div class="brand"><img class="logo" src="icon-192.png" alt=""><span><b>Nami</b><small>Suas músicas do OneDrive</small></span></div>
   <nav id="tabs" role="tablist" aria-label="Navegação principal">
     <button role="tab" data-tab="home"><span class="ms" aria-hidden="true">home</span><span>Início</span></button>
     <button role="tab" data-tab="artists"><span class="ms" aria-hidden="true">mic</span><span>Artistas</span></button>
@@ -140,7 +140,7 @@
 <dialog id="edDlg">
   <h2 id="edH">Editar música</h2>
   <div id="edPerm" hidden>
-    <p>Para mudar as músicas no OneDrive, o Verso precisa da sua permissão para alterar arquivos. Você vai para a tela da Microsoft, aceita e volta para cá.</p>
+    <p>Para mudar as músicas no OneDrive, o Nami precisa da sua permissão para alterar arquivos. Você vai para a tela da Microsoft, aceita e volta para cá.</p>
     <p class="note">É pedido uma vez só. Depois toque de novo no ✎.</p>
     <button id="edPermOk" class="primary">Dar permissão</button>
     <button id="edPermNo" type="button" class="wide">Agora não</button>
@@ -170,6 +170,6 @@
 
 <div id="toast" role="status"></div>
 <audio id="audio" preload="auto"></audio>
-<script src="core.js?v=13"></script><script src="app.js?v=13"></script>
+<script src="core.js?v=14"></script><script src="app.js?v=14"></script>
 </body>
 </html>

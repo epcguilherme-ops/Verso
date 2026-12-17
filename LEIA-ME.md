@@ -1,4 +1,4 @@
-# Verso
+# Nami
 
 Toca as MP3 do seu OneDrive e mostra a letra sincronizada. Uso pessoal. Faça a instalação no computador; leva uns 20 minutos.
 
