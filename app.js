@@ -1,5 +1,7 @@
 'use strict';
-const $=id=>document.getElementById(id),audio=$('audio');
+const $=id=>document.getElementById(id);
+// Dois tocadores: enquanto um toca, o outro já baixa a próxima música, e a troca no fim da faixa é instantânea.
+let audio=$('audio'),spare=$('audio2');
 // Ícones: fonte Material Symbols guardada no próprio app (fonts/icons.woff2).
 const I={play:'play_arrow',prev:'skip_previous',next:'skip_next',shuf:'shuffle',rep:'repeat'};
 const icon=(el,n)=>{el.innerHTML=`<span class="ms" aria-hidden="true">${I[n]||n}</span>`};
@@ -361,45 +363,59 @@ async function load(at=0){
   const t=now(),id=++S.loadId;if(!t)return;
   if(!at)played(t);paint(t);loadLyrics(t);
   try{
-    const pre=S.nextUrl;S.nextUrl=null;
-    // Com o link já pronto, a troca é imediata e o Android não derruba o áudio em segundo plano.
-    const u=pre&&pre.id===t.id&&Date.now()-pre.when<30*6e4?pre.url:await fileUrl(t.id);
+    const pre=S.nextUrl,fresh=pre&&pre.id===t.id&&Date.now()-pre.when<30*6e4;S.nextUrl=null;
+    // A próxima já está baixada no segundo tocador: troca na hora, sem esperar a internet.
+    // Sem esse intervalo em silêncio o Android (tela apagada, carro) não encerra a reprodução.
+    if(fresh&&spare.dataset.id===t.id&&!spare.error){const old=audio;audio=spare;spare=old;audio.volume=old.volume;
+      if(at)audio.currentTime=at;const p=audio.play();clearSpare();refresh();return await p}
+    clearSpare();
+    const u=fresh?pre.url:await fileUrl(t.id);
     if(id!==S.loadId)return;
     audio.src=u;if(at)audio.currentTime=at;await audio.play();
-  }catch(e){if(id!==S.loadId||e.name==='AbortError')return;if(e.name==='NotAllowedError')return toast('Toque em ▶ para começar');if(e.name!=='NotSupportedError')fail(e)}
+  }catch(e){if(id!==S.loadId||e.name==='AbortError')return;if(e.name==='NotAllowedError'){S.resume=document.hidden;return toast('Toque em ▶ para começar')}if(e.name!=='NotSupportedError')fail(e)}
 }
 async function prefetch(){const p=peek();if(p<0||S.repeat==='one')return;const t=S.queue[S.order[p]];
   if(S.nextUrl?.id===t.id||prefetch.busy)return;prefetch.busy=true;
-  try{const url=await fileUrl(t.id);S.nextUrl={id:t.id,url,when:Date.now()};findLyrics(t).catch(()=>{})}catch{}finally{setTimeout(()=>prefetch.busy=false,5e3)}}
+  try{const url=await fileUrl(t.id);if(now()&&peek()===p&&S.queue[S.order[p]]===t){S.nextUrl={id:t.id,url,when:Date.now()};spare.dataset.id=t.id;spare.src=url;spare.load()}findLyrics(t).catch(()=>{})}catch{}finally{setTimeout(()=>prefetch.busy=false,5e3)}}
 function go(d){if(d<0&&audio.currentTime>4){audio.currentTime=0;return}
   const p=d>0?peek():Math.max(0,S.pos-1);if(p<0){audio.pause();audio.currentTime=0;return}S.pos=p;S.retry=0;load()}
 function toggle(){if(!now())return;if(!audio.paused)return audio.pause();
   if(!audio.currentSrc||audio.error)return load(audio.currentTime||0);audio.play().catch(()=>{})}
-audio.onended=()=>{if(S.repeat==='one'){audio.currentTime=0;audio.play()}else go(1)};
-audio.onerror=()=>{if(!audio.getAttribute('src'))return;const t=now();if(S.retry++<1)return load(audio.currentTime||0); // link expirado: pede outro e continua
-  toast(`Não foi possível tocar "${t?.title}"`);if(S.retry<5&&peek()>=0){const r=S.retry;S.pos=peek();setTimeout(()=>{S.retry=r;load()},1200)}};
-audio.onplaying=()=>{S.retry=0};
-audio.onplay=audio.onpause=()=>{const n=audio.paused?'play':'pause';icon($('play'),n);icon($('miniPlay'),n);$('play').setAttribute('aria-label',audio.paused?'Tocar':'Pausar');
-  if('mediaSession'in navigator)navigator.mediaSession.playbackState=audio.paused?'paused':'playing'};
+function clearSpare(){if(!spare.getAttribute('src'))return;delete spare.dataset.id;spare.pause();spare.removeAttribute('src');spare.load()}
+function dropNext(){S.nextUrl=null;clearSpare()}
+// Eventos dos dois tocadores; só o que está tocando conta.
+const on=(ev,f)=>{for(const el of [$('audio'),$('audio2')])el['on'+ev]=e=>{if(e.target===audio)f(e)}};
+// Depois da troca de tocador, atualiza tempo, duração e botões com o novo.
+function refresh(){onDur();onMeta();onPlay();onTime()}
+on('ended',()=>{if(S.repeat==='one'){audio.currentTime=0;audio.play()}else go(1)});
+on('error',()=>{if(!audio.getAttribute('src'))return;const t=now();if(S.retry++<1)return load(audio.currentTime||0); // link expirado: pede outro e continua
+  toast(`Não foi possível tocar "${t?.title}"`);if(S.retry<5&&peek()>=0){const r=S.retry;S.pos=peek();setTimeout(()=>{S.retry=r;load()},1200)}});
+on('playing',()=>{S.retry=0;S.resume=false});
+function onPlay(){const n=audio.paused?'play':'pause';icon($('play'),n);icon($('miniPlay'),n);$('play').setAttribute('aria-label',audio.paused?'Tocar':'Pausar');
+  if('mediaSession'in navigator)navigator.mediaSession.playbackState=audio.paused?'paused':'playing'}
+on('play',onPlay);on('pause',onPlay);
 let drag=false;
 // Pinta a parte já tocada da barra (o Chrome não faz isso sozinho).
 const fill=r=>r.style.setProperty('--p',r.value/r.max*100+'%');
-audio.ontimeupdate=()=>{const d=audio.duration,c=audio.currentTime;if(!drag){$('seek').value=$('mSeek').value=d?c/d*1000:0;fill($('seek'));fill($('mSeek'));$('tCur').textContent=$('mCur').textContent=fmt(c)}
-  if(d&&(c>20||d-c<25))prefetch();sync()};
-audio.ondurationchange=()=>{$('tDur').textContent=$('mDur').textContent=fmt(audio.duration)};
-audio.onseeked=audio.onloadedmetadata=()=>{try{if(isFinite(audio.duration))navigator.mediaSession.setPositionState({duration:audio.duration,position:Math.min(audio.currentTime,audio.duration)})}catch{}};
+function onTime(){const d=audio.duration,c=audio.currentTime;if(!drag){$('seek').value=$('mSeek').value=d?c/d*1000:0;fill($('seek'));fill($('mSeek'));$('tCur').textContent=$('mCur').textContent=fmt(c)}
+  if(d&&(c>20||d-c<25))prefetch();sync()}
+on('timeupdate',onTime);
+function onDur(){if(isFinite(audio.duration))$('tDur').textContent=$('mDur').textContent=fmt(audio.duration)}
+on('durationchange',onDur);
+function onMeta(){try{if(isFinite(audio.duration))navigator.mediaSession.setPositionState({duration:audio.duration,position:Math.min(audio.currentTime,audio.duration)})}catch{}}
+on('seeked',onMeta);on('loadedmetadata',onMeta);
 for(const [r,c] of [['seek','tCur'],['mSeek','mCur']]){
   $(r).oninput=()=>{drag=true;fill($(r));$(c).textContent=fmt($(r).value/1000*audio.duration)};
   $(r).onchange=()=>{drag=false;if(isFinite(audio.duration))audio.currentTime=$(r).value/1000*audio.duration}}
 // Volume (só aparece no computador; no celular quem manda são os botões do aparelho).
-const vol=()=>{const v=+$('vol').value;fill($('vol'));audio.volume=v/100;$('vol').previousElementSibling.textContent=v?'volume_up':'volume_off'};
+const vol=()=>{const v=+$('vol').value;fill($('vol'));audio.volume=spare.volume=v/100;$('vol').previousElementSibling.textContent=v?'volume_up':'volume_off'};
 $('vol').value=LS.get('vol',100);vol();$('vol').oninput=()=>{vol();LS.set('vol',+$('vol').value)};
 $('play').onclick=$('miniPlay').onclick=toggle;$('next').onclick=$('miniNext').onclick=()=>go(1);$('prev').onclick=$('miniPrev').onclick=()=>go(-1);
 $('miniX').onclick=stop;
 function modes(){for(const k of ['shuf','miniShuf'])$(k).setAttribute('aria-pressed',S.shuffle);
   for(const k of ['rep','miniRep']){const b=$(k);b.setAttribute('aria-pressed',S.repeat!=='off');b.dataset.m=S.repeat;icon(b,S.repeat==='one'?'repeat_one':'rep');
     b.setAttribute('aria-label',{off:'Repetir: desligado',all:'Repetir: todas',one:'Repetir: esta música'}[S.repeat])}}
-$('shuf').onclick=$('miniShuf').onclick=()=>{S.shuffle=!S.shuffle;LS.set('shuffle',S.shuffle);S.nextUrl=null;if(now())makeOrder(S.order[S.pos]);modes()};
+$('shuf').onclick=$('miniShuf').onclick=()=>{S.shuffle=!S.shuffle;LS.set('shuffle',S.shuffle);dropNext();if(now())makeOrder(S.order[S.pos]);modes()};
 $('rep').onclick=$('miniRep').onclick=()=>{S.repeat={off:'all',all:'one',one:'off'}[S.repeat];LS.set('repeat',S.repeat);modes()};
 if('mediaSession'in navigator)for(const [a,f] of [['play',toggle],['pause',()=>audio.pause()],['nexttrack',()=>go(1)],['previoustrack',()=>go(-1)],['seekto',d=>{audio.currentTime=d.seekTime}]])try{navigator.mediaSession.setActionHandler(a,f)}catch{}
 
@@ -414,14 +430,14 @@ function info(t=now()){if(!t)return;const A=S.albums.get(t.ak),ar=t.artist||A?.a
   $('miniT').textContent=$('nowT').textContent=t.title;$('miniA').textContent=$('nowA').textContent=ar;
   $('nowAl').textContent=$('nowFrom').textContent=t.album||A?.title||'';$('nowY').textContent=y}
 // Fecha o player: para a música e tira a faixa de baixo.
-function stop(){S.loadId++;audio.pause();audio.removeAttribute('src');audio.load();S.queue=[];S.order=[];S.pos=-1;S.nextUrl=null;
+function stop(){S.loadId++;audio.pause();audio.removeAttribute('src');audio.load();S.queue=[];S.order=[];S.pos=-1;dropNext();
   $('miniBar').hidden=true;document.title='Nami';if('mediaSession'in navigator){navigator.mediaSession.metadata=null;navigator.mediaSession.playbackState='none'}render()}
 function openNow(){if($('now').hidden){$('now').hidden=false;document.body.style.overflow='hidden';history.pushState({now:1},'');S.cur=-1;sync();wake()}}
 function closeNow(){$('now').hidden=true;document.body.style.overflow='';lock?.release();lock=null}
 $('mini').onclick=openNow;$('closeNow').onclick=()=>history.back();
 // Mantém a tela acesa só enquanto a letra está aberta.
 let lock=null;async function wake(){try{if(!$('now').hidden&&!document.hidden&&(!lock||lock.released))lock=await navigator.wakeLock.request('screen')}catch{}}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){wake();S.cur=-1;sync()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(S.resume&&audio.paused&&now()){S.resume=false;audio.play().catch(()=>{})}wake();S.cur=-1;sync()}});
 
 /* ---------- letra na tela ---------- */
 async function loadLyrics(t){
@@ -550,7 +566,7 @@ $('edForm').onsubmit=async e=>{
       if(newName){$('edNote').textContent='Mudando o nome do arquivo…';const old=t.name,j=await rename(t.id,file+o.ext);t.name=j.name;
         if(t.tag&&j.cTag&&(await DB.get('edits').catch(()=>null))?.[t.id])await remember(t,j);
         if(t.lrc)rename(t.lrc,base(j.name)+'.lrc').catch(x=>console.warn('letra .lrc não renomeada',x)); // a letra acompanha o nome da música
-        if(old&&!old.startsWith(file))S.nextUrl=null}
+        if(old&&!old.startsWith(file))dropNext()}
     }else{
       const oa=A.artist,list=rows.filter(({r,d,file})=>file||(isMp3(r.x)&&(Object.keys(ch).length||Object.keys(d).length)));
       // Renomeia em duas etapas quando um nome novo é o antigo de outra faixa (ex.: trocar a numeração).
