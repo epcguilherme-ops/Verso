@@ -483,6 +483,21 @@ let ED=null;
 const isMp3=t=>/\.mp3$/i.test(t.name||'')||!t.name;
 const F=['edTrack','edTitle','edArtist','edAA','edAlbum','edDisc','edYear'],KEY={edTrack:'track',edTitle:'title',edArtist:'artist',edAA:'aa',edAlbum:'album',edDisc:'disc',edYear:'year'};
 const num=n=>n?String(n):'';
+// Número da faixa que está no nome do arquivo: "03 - Música", "3. Música", "Track 03", "1-03 Música", "Artista - 03 - Música".
+function fileNum(nm){
+  const b=(nm||'').replace(/\.[^.]+$/,'').trim();let m;
+  if(m=b.match(/^(\d{1,2})[-.](\d{1,3})(?=[\s._)-])/))return +m[2]||0;       // disco-faixa
+  if(m=b.match(/^\(?(\d{1,3})(?=[\s._)-]|$)/)){let k=+m[1];if(m[1].length===3)k%=100;return k} // 101 = disco 1, faixa 01
+  if(m=b.match(/^(?:track|faixa)\s*(\d{1,3})\b/i))return +m[1];
+  if(m=b.match(/\s-\s(\d{1,3})\s*[-.]\s/))return +m[1];
+  return 0}
+// Mostra a sugestão de número tirada do nome do arquivo; se a faixa está vazia, já preenche.
+function trackSug(fill){
+  const b=$('edTrackSug'),k=ED?.t&&isMp3(ED.t)?fileNum($('edFile').value):0,v=$('edTrack').value.trim();
+  if(k&&fill&&!v){$('edTrack').value=String(k);$('edTrackSug').hidden=false;b.disabled=true;b.textContent=`Faixa ${k} sugerida pelo nome do arquivo`;return}
+  b.hidden=!k||+v===k;b.disabled=false;b.textContent=`Usar faixa ${k} (do nome do arquivo)`}
+$('edTrackSug').onclick=()=>{const k=fileNum($('edFile').value);if(k){$('edTrack').value=String(k);trackSug()}};
+$('edFile').addEventListener('input',()=>trackSug());$('edTrack').addEventListener('input',()=>trackSug());
 async function openEdit(o){
   ED=o;const t=o.t,A=o.A||S.albums.get(t.ak),d=$('edDlg');
   $('edErr').textContent='';$('edNote').textContent='';$('edSave').disabled=false;
@@ -493,12 +508,14 @@ async function openEdit(o){
     :{artist:same(x=>x.artist)??'',aa:A.artist,album:A.title,disc:num(same(x=>x.disc)),year:num(A.year)};
   o.old={};for(const k of F){$(k).value=val[KEY[k]]??'';$(k).disabled=false;if(t||!['edTrack','edTitle'].includes(k))o.old[KEY[k]]=$(k).value}
   $('edDisc').placeholder=$('edArtist').placeholder=t?'':'vários';if(!t){if(val.disc)$('edDisc').placeholder='';if(val.artist)$('edArtist').placeholder=''}
+  $('edTrackSug').hidden=true;
   if(t){$('edFile').value='';$('edExt').textContent='';
     if(!t.name)try{const j=await item(t.id);t.name=j.name;t.tag??=j.cTag}catch(e){fail(e)}
     if(ED!==o)return;
     const n=t.name||'';o.ext=(n.match(/\.[^.]+$/)||[''])[0];$('edFile').value=n.slice(0,n.length-o.ext.length);$('edExt').textContent=o.ext;o.file=$('edFile').value;
     if(!isMp3(t))$('edNote').textContent='Este arquivo não é MP3: dá para mudar só o nome do arquivo.';
     for(const k of F)$(k).disabled=!isMp3(t);
+    trackSug(true);
   }else{
     await trackRows(o,A);if(ED!==o)return;
     const n=A.tracks.filter(x=>!isMp3(x)).length;$('edNote').textContent='Vale para as '+n2(A.tracks.length,'música','músicas')+' do álbum.'+(n?' '+n2(n,'arquivo que não é MP3 vai','arquivos que não são MP3 vão')+' ficar como está.':'');
@@ -514,13 +531,14 @@ async function trackRows(o,A){
     d.className='trk';f.className='f';n.inputMode='numeric';n.maxLength=3;n.value=num(x.track);n.setAttribute('aria-label','Faixa');
     ti.value=x.title;ti.setAttribute('aria-label','Título');fi.spellcheck=false;fi.setAttribute('aria-label','Nome do arquivo');
     const nm=x.name||'',ext=(nm.match(/\.[^.]+$/)||[''])[0];fi.value=nm.slice(0,nm.length-ext.length);e.textContent=ext;
-    if(!isMp3(x))n.disabled=ti.disabled=true;
+    if(!isMp3(x))n.disabled=ti.disabled=true;else if(!n.value&&fileNum(nm)){n.value=String(fileNum(nm));n.classList.add('sug');n.title='Sugerido pelo nome do arquivo'}
     for(const i of [n,ti,fi])i.autocomplete='off';
     f.append(fi,e);d.append(n,ti,f);box.append(d);
     return{x,n,ti,fi,ext,old:{track:n.value,title:ti.value,file:fi.value}};
   });
 }
 $('edNum').onclick=()=>{let k=0;for(const r of ED?.rows||[])if(!r.n.disabled)r.n.value=String(++k)};
+$('edFnum').onclick=()=>{for(const r of ED?.rows||[]){const k=fileNum(r.fi.value);if(k&&!r.n.disabled)r.n.value=String(k)}};
 $('edNames').onclick=()=>{for(const r of ED?.rows||[]){const k=+r.n.value,t=r.ti.value.replace(/[\\/:*?"<>|]/g,'').trim()||r.fi.value;r.fi.value=(k?String(k).padStart(2,'0')+' - ':'')+t}};
 $('edCancel').onclick=$('edPermNo').onclick=()=>{ED=null;$('edDlg').close()};
 $('edPermOk').onclick=()=>{audio.pause();login(true)};

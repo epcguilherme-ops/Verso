@@ -228,6 +228,7 @@ dialog::backdrop{background:#171c2366}dialog>button{width:100%;margin-top:10px}d
 #edDlg h3{font:600 16px var(--head);margin:22px 0 4px}#edDlg .row.wrap{flex-wrap:wrap;column-gap:18px}
 .trk{display:grid;grid-template-columns:56px 1fr;gap:6px 8px;padding:10px 0;border-bottom:1px solid var(--cont)}
 .trk input{min-height:42px;padding:0 10px}.trk .f{grid-column:2;display:flex;gap:6px;align-items:center}.trk .f span{color:var(--dim);font-size:13px}
+.trk input.sug{color:var(--pri)}#edTrackSug:disabled{color:var(--dim);cursor:default;text-decoration:none}
 .trk .f input{font-size:13px;color:var(--dim)}
 #picker .list{margin-top:12px}
 
