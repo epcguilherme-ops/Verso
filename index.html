@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css?v=17">
+<link rel="stylesheet" href="app.css?v=18">
 </head>
 <body>
 <main id="setup" class="page" hidden>
@@ -151,6 +151,7 @@
       <button type="button" id="edSug" class="link">Usar número da faixa e nome da música</button></div>
     <div id="edSongBox">
       <label for="edTrack">Faixa</label><input id="edTrack" inputmode="numeric" maxlength="3" autocomplete="off">
+      <button type="button" id="edTrackSug" class="link" hidden></button>
       <label for="edTitle">Título</label><input id="edTitle" autocomplete="off"></div>
     <label for="edArtist">Artista</label><input id="edArtist" autocomplete="off">
     <label for="edAA">Artista do álbum</label><input id="edAA" autocomplete="off">
@@ -159,7 +160,7 @@
       <div><label for="edYear">Ano</label><input id="edYear" inputmode="numeric" maxlength="4" autocomplete="off"></div></div>
     <div id="edTracksBox" hidden>
       <h3>Faixas</h3>
-      <div class="row wrap"><button type="button" id="edNum" class="link">Numerar em ordem</button><button type="button" id="edNames" class="link">Nome do arquivo = faixa - título</button></div>
+      <div class="row wrap"><button type="button" id="edNum" class="link">Numerar em ordem</button><button type="button" id="edFnum" class="link">Numerar pelo nome do arquivo</button><button type="button" id="edNames" class="link">Nome do arquivo = faixa - título</button></div>
       <div id="edTracks"></div></div>
     <p id="edNote" class="note"></p>
     <p id="edErr" class="err" role="alert"></p>
@@ -170,6 +171,6 @@
 
 <div id="toast" role="status"></div>
 <audio id="audio" preload="auto"></audio><audio id="audio2" preload="auto"></audio>
-<script src="core.js?v=17"></script><script src="app.js?v=17"></script>
+<script src="core.js?v=18"></script><script src="app.js?v=18"></script>
 </body>
 </html>
