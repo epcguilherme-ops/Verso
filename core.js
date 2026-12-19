@@ -344,7 +344,7 @@ const MP4=(()=>{
   }
   return{read,write,boxes};
 })();
-const TAGS=/\.(mp3|m4a|m4b|mp4)$/i,isMp4=n=>/\.(m4a|m4b|mp4)$/i.test(n||'');
+const TAGS=/\.(mp3|m4a|m4b|mp4|flac)$/i,isFlac=n=>/\.flac$/i.test(n||''),isMp4=n=>/\.(m4a|m4b|mp4)$/i.test(n||'');
 // Lê só a parte do arquivo com as tags da M4A (a caixa moov pode ficar no começo ou no fim).
 async function mp4Head(url,size){
   const at=async(a,n)=>{const r=await fetch(url,{headers:{Range:`bytes=${a}-${a+n-1}`}});if(!r.ok)throw new Error('Leitura '+r.status);return new Uint8Array(await r.arrayBuffer())};
@@ -356,13 +356,67 @@ async function mp4Head(url,size){
     if(n<8)return null;p+=n}
   return null;
 }
+// Tags das FLAC: bloco VORBIS_COMMENT (TITLE=, ARTIST=...). Usa o espaço livre (PADDING) do arquivo quando dá,
+// para o tamanho não mudar; o áudio fica intacto.
+const FLAC=(()=>{
+  const le=(b,p)=>(b[p]|b[p+1]<<8|b[p+2]<<16|b[p+3]<<24)>>>0,le4=n=>[n&255,n>>8&255,n>>16&255,n>>>24&255];
+  const start=b=>{let p=0;if(b[0]===73&&b[1]===68&&b[2]===51)p=10+((b[6]&127)<<21|(b[7]&127)<<14|(b[8]&127)<<7|b[9]&127); // ID3 antes do fLaC
+    return String.fromCharCode(b[p],b[p+1],b[p+2],b[p+3])==='fLaC'?p:-1};
+  function blocks(b,p){const o=[];p+=4;
+    for(let last=0;!last&&p+4<=b.length;){last=b[p]>>7;const t=b[p]&127,n=b[p+1]<<16|b[p+2]<<8|b[p+3];o.push({t,s:p,d:p+4,e:p+4+n,last});p+=4+n}
+    return o}
+  function comments(b,x){const out=[];if(!x)return{vendor:new TextEncoder().encode('Nami'),list:out};
+    let p=x.d;const vn=le(b,p),vendor=b.slice(p+4,p+4+vn);p+=4+vn;const n=le(b,p);p+=4;
+    for(let i=0;i<n&&p+4<=x.e;i++){const l=le(b,p);out.push(new TextDecoder().decode(b.subarray(p+4,p+4+l)));p+=4+l}
+    return{vendor,list:out}}
+  const KEY={title:'TITLE',artist:'ARTIST',aa:'ALBUMARTIST',album:'ALBUM',year:'DATE',track:'TRACKNUMBER',disc:'DISCNUMBER'};
+  function read(b){const s=start(b);if(s<0)return null;const B=blocks(b,s),si=B.find(x=>x.t===0),c=comments(b,B.find(x=>x.t===4)).list;
+    const g=k=>{const l=c.find(x=>x.slice(0,k.length+1).toUpperCase()===k+'=');return l?l.slice(k.length+1).trim():''};
+    let dur=0;if(si&&si.e<=b.length){const p=si.d+10,sr=b[p]<<12|b[p+1]<<4|b[p+2]>>4,ns=(b[p+3]&15)*2**32+((b[p+4]<<24|b[p+5]<<16|b[p+6]<<8|b[p+7])>>>0);if(sr)dur=ns/sr}
+    return{title:g('TITLE'),artist:g('ARTIST'),albumArtist:g('ALBUMARTIST')||g('ALBUM ARTIST'),album:g('ALBUM'),year:+g('DATE').slice(0,4)||+g('YEAR').slice(0,4)||0,track:parseInt(g('TRACKNUMBER'))||0,disc:parseInt(g('DISCNUMBER'))||0,dur,any:c.length>0}}
+  function write(b,vals){
+    const s=start(b);if(s<0)throw new Error('Este arquivo FLAC não está no formato esperado.');
+    const B=blocks(b,s),vc=B.find(x=>x.t===4),{vendor,list}=comments(b,vc);
+    if(!B.length||!B.at(-1).last)throw new Error('Este arquivo FLAC não está no formato esperado.');
+    let l=list;
+    for(const [k,K] of Object.entries(KEY)){if(vals[k]===undefined)continue;
+      const has=x=>x.slice(0,K.length+1).toUpperCase()===K+'=',old=l.find(has),tot=(k==='track'||k==='disc')&&old?.match(/\/\s*\d+/);
+      l=l.filter(x=>!has(x)&&!(K==='ALBUMARTIST'&&/^ALBUM ARTIST=/i.test(x)));
+      if(vals[k])l.push(K+'='+vals[k]+(tot?tot[0].replace(/\s/g,''):''))}
+    const enc=l.map(x=>new TextEncoder().encode(x));
+    const body=Uint8Array.from([...le4(vendor.length),...vendor,...le4(enc.length),...enc.flatMap(x=>[...le4(x.length),...x])]);
+    if(body.length>=1<<24)throw new Error('Informações grandes demais para o FLAC.');
+    // Blocos novos: os de antes, com o comentário trocado; o espaço livre encolhe ou cresce para compensar.
+    const old=B.filter(x=>x.t!==4&&x.t!==1),pad=B.filter(x=>x.t===1).reduce((n,x)=>n+4+(x.e-x.d),0);
+    const oldLen=B.at(-1).e-B[0].s,keep=old.reduce((n,x)=>n+x.e-x.s,0),need=keep+4+body.length;
+    let padLen=oldLen-need-4;if(padLen<0)padLen=4096;      // não coube: abre 4 KB de espaço novo
+    const parts=[...old.map(x=>b.slice(x.s,x.e)),Uint8Array.from([4,body.length>>16&255,body.length>>8&255,body.length&255,...body]),Uint8Array.from([1,padLen>>16&255,padLen>>8&255,padLen&255,...new Uint8Array(padLen)])];
+    parts.forEach((x,i)=>x[0]=(x[0]&127)|(i===parts.length-1?128:0));
+    const meta=parts.reduce((n,x)=>n+x.length,0),out=new Uint8Array(B[0].s+meta+(b.length-B.at(-1).e));
+    out.set(b.subarray(0,B[0].s));let p=B[0].s;for(const x of parts){out.set(x,p);p+=x.length}out.set(b.subarray(B.at(-1).e),p);
+    return out}
+  return{read,write};
+})();
+// Lê só os blocos de informação do começo da FLAC (pula as capas grandes sem baixar).
+async function flacHead(url,size){
+  const at=async(a,n)=>{const r=await fetch(url,{headers:{Range:`bytes=${a}-${a+n-1}`}});if(!r.ok)throw new Error('Leitura '+r.status);return new Uint8Array(await r.arrayBuffer())};
+  let h=await at(0,65536),p=0;
+  if(h[0]===73&&h[1]===68&&h[2]===51)p=10+((h[6]&127)<<21|(h[7]&127)<<14|(h[8]&127)<<7|h[9]&127);
+  const get=async(a,n)=>a+n<=h.length?h.subarray(a,a+n):at(a,n);
+  if(String.fromCharCode(...await get(p,4))!=='fLaC')return null;
+  const out=[102,76,97,67];p+=4;
+  for(let last=0,k=0;!last&&k<64&&p<size;k++){const x=await get(p,4),t=x[0]&127,n=x[1]<<16|x[2]<<8|x[3];last=x[0]>>7;
+    if(t===0||t===4)out.push(...x,...await get(p+4,n));p+=4+n}
+  if(out.length>4){const i=out.length;out.push(129,0,0,0)} // marca o fim
+  return Uint8Array.from(out);
+}
 // Troca as informações dentro do arquivo no OneDrive. Devolve o item atualizado.
 async function retag(id,vals){
   const it=await item(id),r=await fetch(it['@microsoft.graph.downloadUrl']);
   if(!r.ok)throw new Error('Não deu para baixar o arquivo ('+r.status+')');
   const b=new Uint8Array(await r.arrayBuffer());
   if(b.length!==it.size)throw new Error('O arquivo veio incompleto. Tente de novo.');
-  const m4=isMp4(it.name),out=m4?MP4.write(b,vals):ID3.write(b,vals),ty=m4?'audio/mp4':'audio/mpeg';
+  const m4=isMp4(it.name),fl=isFlac(it.name),out=m4?MP4.write(b,vals):fl?FLAC.write(b,vals):ID3.write(b,vals),ty=m4?'audio/mp4':fl?'audio/flac':'audio/mpeg';
   return graph(`/me/drive/items/${encodeURIComponent(id)}/content`,{method:'PUT',body:new Blob([out],{type:ty}),headers:{'Content-Type':ty,'If-Match':it.eTag}});
 }
 // MP3 ou M4A alterada depois de ir para o OneDrive (pelo Nami ou por outro programa).
@@ -399,7 +453,7 @@ function mp3Dur(b,p,size){
 }
 async function fileTags(k){
   const url=k['@microsoft.graph.downloadUrl']||await fileUrl(k.id);
-  if(isMp4(k.name)){const m=await mp4Head(url,k.size||0);if(!m)return null;const a=MP4.read(m),o=!k.audio?.duration&&a.dur?{dur:Math.round(a.dur)}:{};
+  if(isMp4(k.name)||isFlac(k.name)){const fl=isFlac(k.name),m=fl?await flacHead(url,k.size||0):await mp4Head(url,k.size||0);if(!m)return null;const a=fl?FLAC.read(m):MP4.read(m),o=!k.audio?.duration&&a.dur?{dur:Math.round(a.dur)}:{};
     if(!a.any)return a.dur?o:null;const t=toTrack({...k,audio:a},'');return{...o,title:t.title,artist:t.artist,aa:t.aa,album:t.album,year:t.year,track:t.track,disc:t.disc}}
   let b=await firstBytes(url,262144);const id3=b.length>=10&&String.fromCharCode(b[0],b[1],b[2])==='ID3';
   const need=id3?10+((b[6]&127)<<21|(b[7]&127)<<14|(b[8]&127)<<7|b[9]&127)+4096:0;

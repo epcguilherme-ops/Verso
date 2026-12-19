@@ -498,9 +498,9 @@ $('lyrForm').onsubmit=async e=>{e.preventDefault();const t=now(),ul=$('lyrRes');
 boot().catch(fail);
 
 /* ---------- editar músicas ---------- */
-// Muda faixa, título, artistas, álbum, disco e ano dentro da MP3 ou M4A (tags) e o nome do arquivo, direto no OneDrive.
+// Muda faixa, título, artistas, álbum, disco e ano dentro da MP3, M4A ou FLAC (tags) e o nome do arquivo, direto no OneDrive.
 let ED=null;
-const isMp3=t=>TAGS.test(t.name||'')||!t.name; // arquivos em que o Nami grava as informações: MP3 e M4A
+const isMp3=t=>TAGS.test(t.name||'')||!t.name; // arquivos em que o Nami grava as informações: MP3, M4A e FLAC
 const F=['edTrack','edTitle','edArtist','edAA','edAlbum','edDisc','edYear'],KEY={edTrack:'track',edTitle:'title',edArtist:'artist',edAA:'aa',edAlbum:'album',edDisc:'disc',edYear:'year'};
 const num=n=>n?String(n):'';
 // Número da faixa que está no nome do arquivo: "03 - Música", "3. Música", "Track 03", "1-03 Música", "Artista - 03 - Música".
@@ -533,12 +533,12 @@ async function openEdit(o){
     if(!t.name)try{const j=await item(t.id);t.name=j.name;t.tag??=j.cTag}catch(e){fail(e)}
     if(ED!==o)return;
     const n=t.name||'';o.ext=(n.match(/\.[^.]+$/)||[''])[0];$('edFile').value=n.slice(0,n.length-o.ext.length);$('edExt').textContent=o.ext;o.file=$('edFile').value;
-    if(!isMp3(t))$('edNote').textContent='Neste tipo de arquivo dá para mudar só o nome (o Nami grava informações em MP3 e M4A).';
+    if(!isMp3(t))$('edNote').textContent='Neste tipo de arquivo dá para mudar só o nome (o Nami grava informações em MP3, M4A e FLAC).';
     for(const k of F)$(k).disabled=!isMp3(t);
     trackSug(true);
   }else{
     await trackRows(o,A);if(ED!==o)return;
-    const n=A.tracks.filter(x=>!isMp3(x)).length;$('edNote').textContent='Vale para as '+n2(A.tracks.length,'música','músicas')+' do álbum.'+(n?' '+n2(n,'arquivo que não é MP3 nem M4A vai','arquivos que não são MP3 nem M4A vão')+' ficar como está.':'');
+    const n=A.tracks.filter(x=>!isMp3(x)).length;$('edNote').textContent='Vale para as '+n2(A.tracks.length,'música','músicas')+' do álbum.'+(n?' '+n2(n,'arquivo de outro tipo vai','arquivos de outro tipo vão')+' ficar como está.':'');
   }
   if(!d.open)d.showModal();
 }
