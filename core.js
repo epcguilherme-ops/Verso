@@ -288,19 +288,87 @@ const ID3=(()=>{
   }
   return{read,write};
 })();
+// Tags das M4A/MP4 (formato do iTunes): caixas moov › udta › meta › ilst. Troca só as informações pedidas;
+// a capa e o resto ficam como estavam. Se a moov fica antes do áudio, corrige os endereços (stco/co64).
+const MP4=(()=>{
+  const be=(b,p)=>(b[p]<<24|b[p+1]<<16|b[p+2]<<8|b[p+3])>>>0,typ=(b,p)=>String.fromCharCode(b[p],b[p+1],b[p+2],b[p+3]);
+  const u32=n=>[n>>>24&255,n>>16&255,n>>8&255,n&255],nm=s=>[...s].map(c=>c.charCodeAt(0)&255);
+  function boxes(b,s,e){const o=[];
+    while(s+8<=e){let n=be(b,s),h=8;if(n===1){n=be(b,s+8)*2**32+be(b,s+12);h=16}else if(n===0)n=e-s;
+      if(n<h||s+n>e)break;o.push({t:typ(b,s+4),s,h,e:s+n});s+=n}
+    return o}
+  const box=(t,...parts)=>{const body=parts.flatMap(x=>[...x]);return Uint8Array.from([...u32(8+body.length),...nm(t),...body])};
+  const kids=(b,x,full)=>boxes(b,x.s+x.h+(full?4:0),x.e),find=(l,t)=>l.find(x=>x.t===t);
+  const metaFull=(b,x)=>be(b,x.s+x.h)===0;            // no iTunes a meta tem 4 bytes de versão; no QuickTime não
+  function ilstOf(b){const m=find(boxes(b,0,b.length),'moov'),u=m&&find(kids(b,m),'udta'),me=u&&find(kids(b,u),'meta');
+    const i=me&&find(kids(b,me,metaFull(b,me)),'ilst');return{m,u,me,i}}
+  const KEY={title:'©nam',artist:'©ART',aa:'aART',album:'©alb',year:'©day'};
+  function items(b,i){const out={};if(!i)return out;
+    for(const x of kids(b,i)){const d=find(kids(b,x),'data');if(!d)continue;
+      const ty=be(b,d.s+8)&0xffffff,p=b.subarray(d.s+16,d.e);
+      out[x.t]=ty===1?new TextDecoder().decode(p):ty===2?new TextDecoder('utf-16be').decode(p):p}
+    return out}
+  function read(b){const {m,i}=ilstOf(b),it=items(b,i),s=k=>typeof it[k]==='string'?it[k].trim():'',n=(k,o)=>it[k]instanceof Uint8Array&&it[k].length>=o+2?it[k][o]<<8|it[k][o+1]:0;
+    let dur=0;const mv=m&&find(kids(b,m),'mvhd');
+    if(mv){const p=mv.s+mv.h,v=b[p];dur=v===1?(be(b,p+24)*2**32+be(b,p+28))/be(b,p+20):be(b,p+16)/be(b,p+12)}
+    return{title:s('©nam'),artist:s('©ART'),albumArtist:s('aART'),album:s('©alb'),year:+s('©day').slice(0,4)||0,track:n('trkn',2),disc:n('disk',2),dur:dur||0,any:!!i}}
+  const text=(t,v)=>box(t,box('data',[0,0,0,1,0,0,0,0],new TextEncoder().encode(v)));
+  const pair=(t,k,tot,trk)=>box(t,box('data',[0,0,0,0,0,0,0,0],[0,0,k>>8&255,k&255,tot>>8&255,tot&255,...(trk?[0,0]:[])]));
+  function write(b,vals){
+    const {m,u,me,i}=ilstOf(b);if(!m)throw new Error('Este arquivo M4A não tem as informações no formato esperado.');
+    const it=items(b,i),set={},tot=k=>it[k]instanceof Uint8Array&&it[k].length>=6?it[k][4]<<8|it[k][5]:0;
+    for(const [k,t] of Object.entries(KEY))if(vals[k]!==undefined)set[t]=vals[k]?text(t,String(vals[k])):null;
+    if(vals.track!==undefined)set.trkn=+vals.track?pair('trkn',+vals.track,tot('trkn'),1):null;
+    if(vals.disc!==undefined)set.disk=+vals.disc?pair('disk',+vals.disc,tot('disk'),0):null;
+    const keep=i?kids(b,i).filter(x=>!(x.t in set)).map(x=>b.subarray(x.s,x.e)):[];
+    const ilst=box('ilst',...Object.values(set).filter(Boolean),...keep);
+    const swap=(par,full,t,nw,extra=[])=>{ // refaz a caixa "par" trocando (ou acrescentando) o filho "t"
+      const l=par?kids(b,par,full):[],has=l.some(x=>x.t===t),head=par?b.subarray(par.s+4,par.s+8):Uint8Array.from(nm(extra.name));
+      const body=[...(full?[par?b.subarray(par.s+par.h,par.s+par.h+4):[0,0,0,0]]:[]),...(par?[]:extra.pre||[]),...l.map(x=>x.t===t?nw:b.subarray(x.s,x.e)),...(has?[]:[nw])];
+      return box(typ(head,0),...body)};
+    const hdlr=box('hdlr',[0,0,0,0,0,0,0,0],nm('mdirappl'),[0,0,0,0,0,0,0,0,0]);
+    const full=me?metaFull(b,me):true;
+    const nMeta=swap(me,full,'ilst',ilst,{name:'meta',pre:[hdlr]}),nUdta=swap(u,false,'meta',nMeta,{name:'udta'}),moov=swap(m,false,'udta',nUdta);
+    if(m.h!==8)throw new Error('Este arquivo M4A tem um formato que o Nami ainda não sabe gravar.');
+    const delta=moov.length-(m.e-m.s),mdat=boxes(b,0,b.length).filter(x=>x.t==='mdat');
+    if(delta&&mdat.some(x=>x.s>m.s)){ // áudio depois da moov: os endereços dos pedaços de áudio andam "delta" bytes
+      const walk=(s,e)=>{for(const x of boxes(moov,s,e)){
+        if(['trak','mdia','minf','stbl','edts'].includes(x.t))walk(x.s+x.h,x.e);
+        else if(x.t==='stco'||x.t==='co64'){const n=be(moov,x.s+12),w=x.t==='co64'?8:4;
+          for(let j=0,p=x.s+16;j<n;j++,p+=w){let v=w===8?be(moov,p)*2**32+be(moov,p+4):be(moov,p);if(v<m.s)continue;v+=delta;
+            if(w===8){moov.set(u32(Math.floor(v/2**32)),p);moov.set(u32(v>>>0),p+4)}else moov.set(u32(v),p)}}}};
+      walk(8,moov.length);
+      if(boxes(b,0,b.length).some(x=>x.t==='moof'))throw new Error('Este arquivo M4A é fragmentado e o Nami ainda não sabe gravar nele.');
+    }
+    const out=new Uint8Array(b.length+delta);out.set(b.subarray(0,m.s));out.set(moov,m.s);out.set(b.subarray(m.e),m.s+moov.length);return out;
+  }
+  return{read,write,boxes};
+})();
+const TAGS=/\.(mp3|m4a|m4b|mp4)$/i,isMp4=n=>/\.(m4a|m4b|mp4)$/i.test(n||'');
+// Lê só a parte do arquivo com as tags da M4A (a caixa moov pode ficar no começo ou no fim).
+async function mp4Head(url,size){
+  const at=async(a,n)=>{const r=await fetch(url,{headers:{Range:`bytes=${a}-${a+n-1}`}});if(!r.ok)throw new Error('Leitura '+r.status);return new Uint8Array(await r.arrayBuffer())};
+  let p=0;
+  for(let k=0;k<64&&p+8<=size;k++){
+    const h=await at(p,16),n0=(h[0]<<24|h[1]<<16|h[2]<<8|h[3])>>>0,t=String.fromCharCode(...h.subarray(4,8));
+    const n=n0===1?(h[8]<<24|h[9]<<16|h[10]<<8|h[11])*2**32+((h[12]<<24|h[13]<<16|h[14]<<8|h[15])>>>0):n0===0?size-p:n0;
+    if(t==='moov'){if(n>32<<20)return null;const m=await at(p,n),out=new Uint8Array(n);out.set(m);return out} // só a moov, como se fosse o arquivo
+    if(n<8)return null;p+=n}
+  return null;
+}
 // Troca as informações dentro do arquivo no OneDrive. Devolve o item atualizado.
 async function retag(id,vals){
   const it=await item(id),r=await fetch(it['@microsoft.graph.downloadUrl']);
   if(!r.ok)throw new Error('Não deu para baixar o arquivo ('+r.status+')');
   const b=new Uint8Array(await r.arrayBuffer());
   if(b.length!==it.size)throw new Error('O arquivo veio incompleto. Tente de novo.');
-  const out=ID3.write(b,vals);
-  return graph(`/me/drive/items/${encodeURIComponent(id)}/content`,{method:'PUT',body:new Blob([out],{type:'audio/mpeg'}),headers:{'Content-Type':'audio/mpeg','If-Match':it.eTag}});
+  const m4=isMp4(it.name),out=m4?MP4.write(b,vals):ID3.write(b,vals),ty=m4?'audio/mp4':'audio/mpeg';
+  return graph(`/me/drive/items/${encodeURIComponent(id)}/content`,{method:'PUT',body:new Blob([out],{type:ty}),headers:{'Content-Type':ty,'If-Match':it.eTag}});
 }
-// MP3 alterada depois de ir para o OneDrive (pelo Nami ou por outro programa).
-const changed=k=>/\.mp3$/i.test(k.name)&&Date.parse(k.lastModifiedDateTime)-Date.parse(k.createdDateTime)>6e4;
+// MP3 ou M4A alterada depois de ir para o OneDrive (pelo Nami ou por outro programa).
+const changed=k=>TAGS.test(k.name)&&Date.parse(k.lastModifiedDateTime)-Date.parse(k.createdDateTime)>6e4;
 // MP3 em que o OneDrive não conseguiu ler artista nem título: o Nami lê as tags direto do arquivo, como o Mp3tag.
-const noTags=k=>/\.mp3$/i.test(k.name)&&!(k.audio&&(k.audio.artist||k.audio.albumArtist||k.audio.title));
+const noTags=k=>TAGS.test(k.name)&&!(k.audio&&(k.audio.artist||k.audio.albumArtist||k.audio.title));
 async function firstBytes(url,n){ // primeiros n bytes do arquivo
   const r=await fetch(url,{headers:{Range:'bytes=0-'+(n-1)}});if(!r.ok)throw new Error('Leitura '+r.status);
   const rd=r.body.getReader(),out=new Uint8Array(n);let p=0;
@@ -331,6 +399,8 @@ function mp3Dur(b,p,size){
 }
 async function fileTags(k){
   const url=k['@microsoft.graph.downloadUrl']||await fileUrl(k.id);
+  if(isMp4(k.name)){const m=await mp4Head(url,k.size||0);if(!m)return null;const a=MP4.read(m),o=!k.audio?.duration&&a.dur?{dur:Math.round(a.dur)}:{};
+    if(!a.any)return a.dur?o:null;const t=toTrack({...k,audio:a},'');return{...o,title:t.title,artist:t.artist,aa:t.aa,album:t.album,year:t.year,track:t.track,disc:t.disc}}
   let b=await firstBytes(url,262144);const id3=b.length>=10&&String.fromCharCode(b[0],b[1],b[2])==='ID3';
   const need=id3?10+((b[6]&127)<<21|(b[7]&127)<<14|(b[8]&127)<<7|b[9]&127)+4096:0;
   if(need>b.length&&b.length===262144)b=await firstBytes(url,Math.min(need,8<<20));
