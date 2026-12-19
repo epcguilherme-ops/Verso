@@ -214,8 +214,10 @@ async function findLyrics(t,dur){
 }
 
 /* ---------- editar tags e nome do arquivo ---------- */
-// Lê a etiqueta ID3v2 da MP3, troca só título, artista, álbum e ano e devolve o arquivo inteiro.
-// As outras informações (capa embutida, faixa, gênero, letra) e o áudio ficam como estavam.
+// Lê a etiqueta ID3v2 da MP3, troca só as informações pedidas e devolve o arquivo inteiro.
+// As outras informações (capa embutida, gênero, letra) e o áudio ficam como estavam.
+// Grava sempre na versão 2.3 com texto UTF-16, a que o Windows, o OneDrive e os sons de carro leem sem erro;
+// uma etiqueta 2.4 (texto UTF-8) é convertida.
 const ID3=(()=>{
   const ss=(b,p)=>(b[p]&127)<<21|(b[p+1]&127)<<14|(b[p+2]&127)<<7|b[p+3]&127,be=(b,p,n)=>{let v=0;for(let i=0;i<n;i++)v=v*256+b[p+i];return v};
   const id=(b,p,n)=>String.fromCharCode(...b.subarray(p,p+n)),ok=s=>/^[A-Z0-9]{3,4}$/.test(s);
@@ -242,10 +244,31 @@ const ID3=(()=>{
   const utf16=s=>{const o=[1,255,254];for(let i=0;i<s.length;i++){const u=s.charCodeAt(i);o.push(u&255,u>>8)}return Uint8Array.from(o)};
   const enc=(v,s)=>v===4?Uint8Array.from([3,...new TextEncoder().encode(s)]):utf16(s);
   const size=(v,n)=>v===4?[n>>21&127,n>>14&127,n>>7&127,n&127]:[n>>>24&255,n>>16&255,n>>8&255,n&255];
+  // Converte um quadro da v2.4 para a v2.3. Devolve null para descartar o que a v2.3 não aceita.
+  const u8=b=>new TextDecoder().decode(b),cut=(b,p)=>{let i=p;while(i<b.length&&b[i])i++;return[b.subarray(p,i),i+1]};
+  const u16=s=>utf16(s).subarray(1),Z=[0,0];
+  const T24={TDRC:'TYER',TDOR:'TORY'};
+  function to23(f){
+    let d=f.data,id=f.id;const g=f.fl[1]||0;
+    if(g&12)return null;                        // comprimido ou criptografado
+    if(g&1)d=d.subarray(4);if(g&2)d=unsync(d);  // tamanho extra / dessincronização do quadro
+    if(id in T24){const y=frameText(d).slice(0,4);return /^\d{4}$/.test(y)?{id:T24[id],fl:[0,0],data:utf16(y)}:null}
+    if(id==='TIPL'||id==='TMCL')return null;
+    if(d[0]!==3)return{id,fl:[0,0],data:d};      // já está em Latin-1 ou UTF-16
+    const r=d.subarray(1),out=(...p)=>({id,fl:[0,0],data:Uint8Array.from([1,...p.flatMap(x=>[...x])])});
+    if(id==='TXXX'){const [a,n]=cut(r,0);return out(u16(u8(a)),Z,u16(u8(r.subarray(n)).split('\0')[0]))}
+    if(id[0]==='T')return out(u16(u8(r).replace(/\0+$/,'').split('\0').join('/')));
+    if(id==='COMM'||id==='USLT'){const [a,n]=cut(r,3);return out(r.subarray(0,3),u16(u8(a)),Z,u16(u8(r.subarray(n))))}
+    if(id==='WXXX'){const [a,n]=cut(r,0);return out(u16(u8(a)),Z,r.subarray(n))}
+    if(id==='APIC'){const [m,n]=cut(r,0),[a,k]=cut(r,n+1);return out(m,[0,r[n]],u16(u8(a)),Z,r.subarray(k))}
+    return null;                                 // outro quadro com UTF-8 que a v2.3 não entende
+  }
   const latin=(s,n)=>{const o=new Uint8Array(n);[...s.normalize('NFD').replace(/[̀-ͯ]/g,'')].slice(0,n).forEach((c,i)=>{const u=c.charCodeAt(0);o[i]=u<256?u:63});return o};
   // vals: {title,artist,aa,album,year,track,disc}; só as chaves presentes mudam; texto vazio apaga a informação.
   function write(b,vals){
-    const T=read(b),v=T.ver,YEAR=v===4?'TDRC':'TYER',
+    const T=read(b),v=3,YEAR='TYER';
+    if(T.ver===4)T.frames=T.frames.map(to23).filter(Boolean);
+    const
       of=(id,x)=>{if(x===undefined||!x)return x===undefined?undefined:'';const f=T.frames.find(y=>y.id===id),tot=f&&frameText(f.data).match(/\/\s*\d+/);return String(x)+(tot?tot[0].replace(/\s/g,''):'')}, // mantém o "/12" do total
       set={TIT2:vals.title,TPE1:vals.artist,TPE2:vals.aa,TALB:vals.album,TRCK:of('TRCK',vals.track),TPOS:of('TPOS',vals.disc),[YEAR]:vals.year===undefined?undefined:vals.year?String(vals.year):''};
     let fr=T.frames.filter(f=>!(f.id in set&&set[f.id]!==undefined)&&!(vals.year!==undefined&&(f.id==='TYER'||f.id==='TDRC')));
@@ -257,6 +280,7 @@ const ID3=(()=>{
     if(audio.length>=128&&id(audio,audio.length-128,3)==='TAG'){ // etiqueta antiga (ID3v1) no fim do arquivo
       audio=audio.slice();const o=audio.length-128;
       for(const [k,at,n] of [['title',3,30],['artist',33,30],['album',63,30],['year',93,4]])if(vals[k]!==undefined)audio.set(latin(String(vals[k]||''),n),o+at);
+      if(vals.track!==undefined&&(!audio[o+125]||!audio[o+126]))audio.set([0,Math.min(255,+vals.track||0)],o+125); // faixa da ID3v1.1
     }
     const out=new Uint8Array(10+tot+audio.length);
     out.set([73,68,51,v,0,0,tot>>21&127,tot>>14&127,tot>>7&127,tot&127]);let p=10;for(const x of parts){out.set(x,p);p+=x.length}
