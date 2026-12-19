@@ -10,8 +10,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css?v=26">
-<script src="tema.js?v=26"></script>
+<link rel="stylesheet" href="app.css?v=27">
+<script src="tema.js?v=27"></script>
 </head>
 <body>
 <main id="setup" class="page" hidden>
@@ -62,12 +62,12 @@
     <div id="artBg"></div>
     <button id="artBack" class="ib" aria-label="Voltar"><span class="ms" aria-hidden="true">arrow_back</span></button>
     <div id="artInfo"><h2 id="artN"></h2><p id="artM"></p>
-      <div class="row"><button id="artPlay" class="play">Tocar</button><button id="artShuf">Aleatório</button></div></div>
+      <div class="row"><button id="artPlay" class="play">Tocar</button><button id="artShuf">Aleatório</button><button id="artSrch"><span class="ms" aria-hidden="true">travel_explore</span> Pesquisar</button></div></div>
   </section>
   <section id="albumHead" hidden>
     <div id="albCov"></div>
     <div><h2 id="albT"></h2><p id="albA"></p><p id="albM"></p>
-      <div class="row"><button id="albPlay" class="play">Tocar</button><button id="albShuf">Aleatório</button><button id="albEd" aria-label="Editar álbum"><span class="ms" aria-hidden="true">edit</span> Editar</button></div></div>
+      <div class="row"><button id="albPlay" class="play">Tocar</button><button id="albShuf">Aleatório</button><button id="albEd" aria-label="Editar álbum"><span class="ms" aria-hidden="true">edit</span> Editar</button><button id="albSrch"><span class="ms" aria-hidden="true">travel_explore</span> Pesquisar</button></div></div>
   </section>
   <div id="bar"><span id="count"></span>
     <select id="sort" aria-label="Ordenar álbuns" hidden><option value="artist">Por artista</option><option value="title">Por nome</option><option value="year">Mais novos</option></select>
@@ -96,7 +96,7 @@
 <section id="now" hidden aria-label="Tocando agora">
   <header><button id="closeNow" class="ib" aria-label="Fechar"><span class="ms" aria-hidden="true">expand_more</span></button>
     <div class="sp"><small>Tocando agora</small><b id="nowFrom"></b></div>
-    <button id="lyrBtn"><span class="ms" aria-hidden="true">lyrics</span><span>Ajustar letra</span></button><button id="nowEd" class="ib" aria-label="Editar música"><span class="ms" aria-hidden="true">edit</span></button></header>
+    <button id="lyrBtn"><span class="ms" aria-hidden="true">lyrics</span><span>Ajustar letra</span></button><button id="nowSrch" class="ib" aria-label="Pesquisar artista e álbum"><span class="ms" aria-hidden="true">travel_explore</span></button><button id="nowEd" class="ib" aria-label="Editar música"><span class="ms" aria-hidden="true">edit</span></button></header>
   <div id="nowBody">
     <div id="nowArt">
       <div id="bigCov"></div>
@@ -176,8 +176,20 @@
   </form>
 </dialog>
 
+<dialog id="infoDlg">
+  <h2 tabindex="-1" autofocus>Pesquisar informações</h2>
+  <form id="infoForm">
+    <label for="infoAr">Artista</label><input id="infoAr" autocomplete="off">
+    <div id="infoAlBox"><label for="infoAl">Álbum</label><input id="infoAl" autocomplete="off"></div>
+    <button class="primary">Pesquisar</button>
+  </form>
+  <div id="infoOut" aria-live="polite"></div>
+  <div id="infoWeb"><span>Na web:</span><a id="infoG" target="_blank" rel="noopener">Google</a><a id="infoGi" target="_blank" rel="noopener">Imagens</a><a id="infoYt" target="_blank" rel="noopener">YouTube</a></div>
+  <button id="infoClose" type="button">Fechar</button>
+</dialog>
+
 <div id="toast" role="status"></div>
 <audio id="audio" preload="auto"></audio><audio id="audio2" preload="auto"></audio>
-<script src="core.js?v=26"></script><script src="app.js?v=26"></script>
+<script src="core.js?v=27"></script><script src="app.js?v=27"></script>
 </body>
 </html>

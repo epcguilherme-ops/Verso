@@ -46,6 +46,12 @@ Os álbuns são separados pelas tags álbum e artista do álbum. Sem essas tags,
 Sem tags, o app lê artista, álbum e ano pelo nome das pastas, como `Legião Urbana / 1986 - Dois` ou `Legião Urbana - Dois (1986)`.
 Quando não há capa na pasta nem na MP3, ou falta o ano, o app procura na internet pelo artista e nome do álbum (TheAudioDB, depois MusicBrainz e Cover Art Archive). O resultado fica guardado no aparelho.
 
+## Pesquisar artista e álbum
+
+O botão **Pesquisar** (na página do álbum, na página do artista e na tela da música tocando) procura na internet capas do álbum, fotos do artista, o texto sobre o álbum e a biografia do artista, com ano, gênero, gravadora e país (TheAudioDB, MusicBrainz com Cover Art Archive e Wikipédia).
+Se o nome estiver errado, corrija nos campos e pesquise de novo. Tocar numa capa ou foto passa a usá-la no Nami (só neste aparelho; o arquivo no OneDrive não muda). **Voltar à capa original** desfaz.
+Embaixo há atalhos para pesquisar no Google, nas imagens do Google e no YouTube.
+
 ## Editar músicas
 
 Toque no **✎** ao lado de uma música (ou na tela da música tocando) para mudar, como no Mp3tag, o nome do arquivo, a faixa, o título, o artista, o artista do álbum, o álbum, o número do disco e o ano.
