@@ -186,6 +186,12 @@ $('more').onclick=()=>{S.limit+=300;render()};
 new IntersectionObserver(e=>{if(e[0].isIntersecting&&!$('more').hidden)$('more').click()},{rootMargin:'600px'}).observe($('more'));
 let st;$('search').oninput=()=>{clearTimeout(st);st=setTimeout(()=>{S.limit=150;render()},120)};
 $('shuffleAll').onclick=()=>{const l=S.vis;S.shuffle=true;LS.set('shuffle',true);modes();start(l,Math.floor(Math.random()*l.length))};
+// Aparência: Prata (padrão), Coral (o visual anterior) ou Escuro. Fica guardada no aparelho.
+function tema(t){t=['coral','escuro'].includes(t)?t:'prata';if(t==='prata')delete document.documentElement.dataset.tema;else document.documentElement.dataset.tema=t;
+  for(const b of $('temas').children)b.setAttribute('aria-checked',b.dataset.tema===t);
+  document.querySelector('meta[name=theme-color]').content={coral:'#f8f9ff',escuro:'#111319'}[t]||'#eceef2'}
+$('temas').onclick=e=>{const t=e.target.closest('[data-tema]')?.dataset.tema;if(!t)return;LS.set('tema',t);tema(t)};
+tema(LS.get('tema'));
 $('menuBtn').onclick=()=>$('menu').showModal();
 $('menu').onclick=async e=>{const a=e.target.dataset.act;if(!a)return;$('menu').close();
   if(a==='rescan')rescan();if(a==='folder')pick();
@@ -209,7 +215,7 @@ function goTab(t){S.tab=t;S.stack=[];S.limit=150;render();scrollTo(0,0)}
 function shuffled(l){if(!l.length)return;S.shuffle=true;LS.set('shuffle',true);modes();start(l,Math.floor(Math.random()*l.length))}
 let homeSig='';
 function home(q){
-  const box=$('home'),hist=LS.get('hist',[]),sig=[q,S.tracks.length,S.albums.size,ALB.year.size,hist.join(),now()?.ak,new Date().toDateString()].join('|');
+  const box=$('home'),hist=LS.get('hist',[]),sig=[q,S.tracks.length,S.albums.size,ALB.year.size,hist.join(),now()?.id,new Date().toDateString()].join('|');
   if(sig===homeSig&&box.childElementCount)return;homeSig=sig;
   const al=[...S.albums.values()],out=[];
   if(q){ // busca: artistas, álbuns e músicas de uma vez
@@ -228,13 +234,26 @@ function home(q){
   if(!al.length){if(!scanning)out.push(el('p','empty','Nenhuma música nesta pasta. Toque em ⋯ para trocar de pasta.'));box.replaceChildren(...out);return}
   // Destaque: o último álbum tocado, ou uma sugestão do dia.
   const recent=hist.map(k=>S.albums.get(k)).filter(Boolean),H=recent[0]||daily(al,1,7)[0];
-  {const c=el('div','hero'),bg=cover(H,'blur'),art=cover(H),txt=el('div','ht'),b=el('button','play');
-    txt.append(el('small','',recent[0]?'Continuar ouvindo':'Sugestão de hoje'),el('b','',H.title),el('span','',[H.artist,H.year].filter(Boolean).join(' · ')));c.append(bg,art,txt);
-    icon(b,'play');b.append(' Tocar');b.onclick=e=>{e.stopPropagation();start(H.tracks,0)};c.append(b);c.onclick=()=>enter({t:'album',k:H.key});c.setAttribute('role','button');c.tabIndex=0;
-    c.onkeydown=e=>{if(e.key==='Enter')c.click()};out.push(c)}
-  {const a=el('div','quick'),s=el('button'),r=el('button');icon(s,'shuf');s.append(' Aleatório');s.onclick=()=>shuffled(S.tracks);
+  // Atalhos em pílulas, como os climas do YouTube Music.
+  {const a=el('div','quick'),s=el('button','on'),r=el('button');icon(s,'shuf');s.append(' Aleatório');s.onclick=()=>shuffled(S.tracks);
     icon(r,'casino');r.append(' Me surpreenda');r.onclick=()=>enter({t:'album',k:al[Math.floor(Math.random()*al.length)].key});a.append(s,r);out.push(a)}
-  if(recent.length>1)out.push(rail('Tocados recentemente',recent.slice(0,15).map(tile)));
+  // Cover Flow: o álbum em destaque no meio, os vizinhos menores dos lados.
+  {const c=el('div','hero'),flow=el('div','flow'),txt=el('div','ht'),b=el('button','play');
+    const side=[...recent.slice(1),...daily(al,4,5)].filter((A,i,l)=>A!==H&&l.indexOf(A)===i).slice(0,2);
+    const go=A=>e=>{e.stopPropagation();enter({t:'album',k:A.key})};
+    if(side[0]){const x=cover(side[0],'side');x.onclick=go(side[0]);flow.append(x)}
+    flow.append(cover(H,'mid'));
+    if(side[1]){const x=cover(side[1],'side');x.onclick=go(side[1]);flow.append(x)}
+    txt.append(el('small','',(recent[0]?'Cover Flow • Continuar ouvindo':'Cover Flow • Sugestão de hoje').toUpperCase()),el('b','',H.title),el('span','',[H.artist,H.year].filter(Boolean).join(' · ')));
+    icon(b,'play');b.append(' Tocar agora');b.onclick=e=>{e.stopPropagation();start(H.tracks,0)};c.append(flow,txt,b);c.onclick=()=>enter({t:'album',k:H.key});c.setAttribute('role','button');c.tabIndex=0;
+    c.onkeydown=e=>{if(e.key==='Enter')c.click()};out.push(c)}
+  // Escolhas rápidas: músicas soltas sorteadas do dia, com a duração ao lado.
+  {const pk=daily(S.tracks,6,13);if(pk.length>2){const s=el('section','rail'),h=el('div','rh'),ul=el('ul','picks'),all=el('button','pill','Tocar tudo');
+    all.onclick=()=>start(pk,0);h.append(el('h2','','Escolhas rápidas'),all);
+    ul.append(...pk.map((t,i)=>{const li=el('li'),x=el('button'),w=el('span');w.append(el('b','',t.title),el('small','',t.artist||t.album||''));
+      x.append(cover(S.albums.get(t.ak),'sm'),w,el('time','',t.dur?fmt(t.dur):''));x.onclick=()=>start(pk,i);if(now()?.id===t.id)x.className='on';li.append(x);return li}));
+    s.append(h,ul);out.push(s)}}
+  if(recent.length>1)out.push(rail('Ouvir novamente',recent.slice(0,15).map(tile)));
   const plays=LS.get('plays',{}),real=[...S.artists.values()].filter(R=>R.name!=='Vários artistas'&&R.name!=='Artista desconhecido');
   const fav=real.filter(R=>plays[R.name]).sort((a,b)=>plays[b.name]-plays[a.name]).slice(0,8);
   const arts=[...fav,...daily(real.filter(R=>!fav.includes(R)),14-fav.length,3)];

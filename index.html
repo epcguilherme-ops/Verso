@@ -4,13 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Nami</title>
-<meta name="theme-color" content="#f8f9ff">
+<meta name="theme-color" content="#eceef2">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https:; media-src https: blob:; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css?v=18">
+<link rel="stylesheet" href="app.css?v=19">
+<script src="tema.js?v=19"></script>
 </head>
 <body>
 <main id="setup" class="page" hidden>
@@ -125,6 +126,12 @@
   <button data-act="rescan">Atualizar biblioteca</button>
   <button data-act="folder">Trocar de pasta</button>
   <button data-act="logout">Sair e apagar dados do aparelho</button>
+  <h3>Aparência</h3>
+  <div id="temas" role="radiogroup" aria-label="Aparência">
+    <button role="radio" data-tema="prata" style="--a:#eceef2;--b:#e02924"><i></i>Prata</button>
+    <button role="radio" data-tema="coral" style="--a:#f8f9ff;--b:#b51d13"><i></i>Coral</button>
+    <button role="radio" data-tema="escuro" style="--a:#111319;--b:#ff5447"><i></i>Escuro</button>
+  </div>
   <button data-act="close">Fechar</button>
 </dialog>
 
@@ -171,6 +178,6 @@
 
 <div id="toast" role="status"></div>
 <audio id="audio" preload="auto"></audio><audio id="audio2" preload="auto"></audio>
-<script src="core.js?v=18"></script><script src="app.js?v=18"></script>
+<script src="core.js?v=19"></script><script src="app.js?v=19"></script>
 </body>
 </html>
