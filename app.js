@@ -34,7 +34,7 @@ async function boot(){
   const root=LS.get('root');if(!root)return pick();
   S.tracks=(await DB.get('tracks').catch(()=>null))||[];S.arts=(await DB.get('arts').catch(()=>null))||[];index();show('library');render();loadYears();
   // Bibliotecas lidas antes da estante não têm capa nem artista do álbum: lê de novo uma vez.
-  if(!S.tracks.length||!('img' in S.tracks[0]))rescan();
+  if(!S.tracks.length||!('img' in S.tracks[0])||LS.get('scanv')!==2)rescan(LS.get('scanv')!==2); // 2: relê as tags que o OneDrive não leu
 }
 $('setupForm').onsubmit=e=>{e.preventDefault();const v=$('clientId').value.trim();
   if(!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v)){$('setupErr').textContent='Cole o ID completo, no formato 00000000-0000-0000-0000-000000000000.';return}
@@ -52,9 +52,9 @@ async function pick(trail=[{id:'root',name:'OneDrive'}]){
   }catch(e){fail(e);if(!(e instanceof LoginNeeded))ul.append(row('Tentar de novo','Não foi possível abrir a pasta',()=>pick(trail)))}
 }
 let scanning=false;
-async function rescan(){
+async function rescan(fresh){
   if(scanning)return;scanning=true;$('count').textContent='Lendo a pasta…';
-  try{const l=await scan(LS.get('root'),(n,m)=>{$('count').textContent=m?`Lendo músicas alteradas… ${m}`:`Lendo a pasta… ${n} músicas`});S.tracks=l;S.arts=scan.arts||[];index();COV.url.clear();COV.blob.clear();COV.stop=false;ART.got.clear();await DB.set('tracks',l);await DB.set('arts',S.arts);loadYears()}
+  try{const l=await scan(LS.get('root'),(n,m)=>{$('count').textContent=m?`Lendo as informações das músicas… ${m}`:`Lendo a pasta… ${n} músicas`},fresh);S.tracks=l;S.arts=scan.arts||[];index();COV.url.clear();COV.blob.clear();COV.stop=false;ART.got.clear();await DB.set('tracks',l);await DB.set('arts',S.arts);LS.set('scanv',2);loadYears()}
   catch(e){fail(e)}finally{scanning=false;render()}
 }
 
@@ -81,7 +81,8 @@ function index(){
   const m=new Map(),root=LS.get('root')?.name,ff=new Map();
   for(const t of S.tracks){
     let F=ff.get(t.folder);if(!F)ff.set(t.folder,F=fromFolder(t.folder,root));
-    if(!t.artist&&F.artist)t.artist=F.artist;
+    if(t.fa){t.artist='';delete t.fa}                       // artista tirado da pasta é refeito a cada vez, nunca fica guardado
+    if(!t.artist&&F.artist){t.artist=F.artist;t.fa=1}
     const k=t.album?'a|'+norm(t.album)+'|'+(t.aa?norm(t.aa):disc(t.folder)):'f|'+disc(t.folder);t.ak=k;
     let A=m.get(k);if(!A)m.set(k,A={key:k,title:t.album||F.title,tracks:[],arts:new Set(),aa:'',year:0,fy:F.year,dur:0,imgs:[]});
     A.tracks.push(t);if(t.artist)A.arts.add(t.artist);A.aa||=t.aa;if(t.year&&(!A.year||t.year<A.year))A.year=t.year;A.dur+=t.dur;
@@ -127,7 +128,7 @@ function render(){
   if(v?.t==='album'){
     const A=S.albums.get(v.k);if(!A){S.stack.pop();return render()}
     head(A);tracks=A.tracks.filter(songHit);
-    rows=tracks.map((t,i)=>()=>song(t,(t.track?t.track+'. ':'')+t.title,[t.artist!==A.artist&&t.artist,fmt(t.dur)].filter(Boolean).join(' · '),()=>start(tracks,i)));
+    rows=tracks.map((t,i)=>()=>song(t,(t.track?t.track+'. ':'')+t.title,[t.artist!==A.artist&&t.artist,t.dur&&fmt(t.dur)].filter(Boolean).join(' · '),()=>start(tracks,i)));
   }else if(!v&&S.tab==='artists'){
     const ar=[...S.artists.values()].filter(R=>hit(R.name+' '+R.albums.map(A=>A.title).join(' '))).sort((a,b)=>C.compare(a.name,b.name));
     shelf=true;what='artistas';tracks=ar.flatMap(R=>R.albums.flatMap(A=>A.tracks));rows=ar.map(R=>()=>artistTile(R));
@@ -571,7 +572,7 @@ function editErr(e){
 }
 async function remember(t,j){ // guarda o que foi gravado até o OneDrive reler as tags do arquivo
   const ed=await DB.get('edits').catch(()=>null)||{};t.tag=j?.cTag||t.tag;
-  ed[t.id]={tag:t.tag,v:{title:t.title,artist:t.artist,aa:t.aa,album:t.album,year:t.year,track:t.track,disc:t.disc}};await DB.set('edits',ed).catch(()=>{});
+  ed[t.id]={tag:t.tag,v:{title:t.title,artist:t.fa?'':t.artist,aa:t.aa,album:t.album,year:t.year,track:t.track,disc:t.disc}};await DB.set('edits',ed).catch(()=>{});
 }
 async function saveTags(t,vals){
   const j=await retag(t.id,vals);
