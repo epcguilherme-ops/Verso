@@ -50,6 +50,7 @@ Quando não há capa na pasta nem na MP3, ou falta o ano, o app procura na inter
 
 O botão **Pesquisar** (na página do álbum, na página do artista e na tela da música tocando) procura na internet capas do álbum, fotos do artista, o texto sobre o álbum e a biografia do artista, com ano, gênero, gravadora e país (TheAudioDB, MusicBrainz com Cover Art Archive e Wikipédia).
 Se o nome estiver errado, corrija nos campos e pesquise de novo. Tocar numa capa ou foto passa a usá-la no Nami (só neste aparelho; o arquivo no OneDrive não muda). **Voltar à capa original** desfaz.
+Em **Edições do disco**, como no "Procurar informações do álbum" do Media Player, o Nami lista as edições do álbum no MusicBrainz (ano, país, gravadora, formato, número de faixas), com as que têm o mesmo número de músicas que o seu primeiro. Tocando numa edição, ele mostra as faixas dela lado a lado com as suas. **Usar esta edição** salva a capa como `cover.jpg` na pasta do álbum e abre a edição do álbum já preenchida (números e nomes das faixas, álbum, artista do álbum e ano), com o que mudou em cor. Você confere e toca em **Salvar**.
 Embaixo há atalhos para pesquisar no Google, nas imagens do Google e no YouTube.
 
 ## Editar músicas
