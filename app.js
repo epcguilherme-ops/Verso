@@ -543,7 +543,7 @@ async function openEdit(o){
   const same=f=>{const s=new Set(A.tracks.map(f));return s.size===1?[...s][0]:null}; // valor igual em todas as faixas, ou nada
   const val=t?{track:num(t.track),title:t.title,artist:t.artist,aa:t.aa,album:t.album||A?.title||'',disc:num(t.disc),year:num(t.year||A?.year)}
     :{artist:same(x=>x.artist)??'',aa:A.artist,album:A.title,disc:num(same(x=>x.disc)),year:num(A.year)};
-  o.old={};for(const k of F){$(k).value=val[KEY[k]]??'';$(k).disabled=false;if(t||!['edTrack','edTitle'].includes(k))o.old[KEY[k]]=$(k).value}
+  o.old={};for(const k of F){$(k).value=val[KEY[k]]??'';$(k).disabled=false;$(k).classList.remove('sug');if(t||!['edTrack','edTitle'].includes(k))o.old[KEY[k]]=$(k).value}
   $('edDisc').placeholder=$('edArtist').placeholder=t?'':'vários';if(!t){if(val.disc)$('edDisc').placeholder='';if(val.artist)$('edArtist').placeholder=''}
   $('edTrackSug').hidden=true;
   if(t){$('edFile').value='';$('edExt').textContent='';
@@ -611,7 +611,7 @@ $('edForm').onsubmit=async e=>{
     if(c.track&&!/^\d{1,3}$/.test(c.track))return $('edErr').textContent='Faixa aceita só números.';if(c.track)c.track=String(+c.track);
     if(!c.title&&!r.ti.disabled)return $('edErr').textContent='Toda música precisa de um título.';
     if(c.file!==r.old.file&&(!c.file||BADNAME.test(c.file)))return $('edErr').textContent='Nome de arquivo inválido: '+(c.file||'(vazio)');
-    const d={};for(const k of ['track','title'])if(c[k]!==r.old[k])d[k]=c[k];rows.push({r,d,file:c.file!==r.old.file?c.file:null})}
+    const d={};for(const k of ['track','title'])if(c[k]!==r.old[k])d[k]=c[k];if(r.disc&&String(r.disc)!==num(r.x.disc))d.disc=String(r.disc);rows.push({r,d,file:c.file!==r.old.file?c.file:null})}
   if(new Set((o.rows||[]).map(r=>r.fi.value.trim().toLowerCase())).size<(o.rows||[]).length)return $('edErr').textContent='Duas faixas ficaram com o mesmo nome de arquivo.';
   if(!Object.keys(ch).length&&!newName&&!rows.some(x=>Object.keys(x.d).length||x.file)){ED=null;$('edDlg').close();return}
   $('edSave').disabled=true;const key=view()?.t==='album'?view().k:null;let done=0;
@@ -665,6 +665,7 @@ $('infoForm').onsubmit=async e=>{e.preventDefault();if(!INF)return;const id=++IN
   const parts=[];
   if(INF.A&&al)parts.push(infoPart('Álbum',ra,'capas',u=>COV.url.get(INF.A.key)===u,x=>x.src==='TheAudioDB'?x.thumb:x.img,pickCover));
   if(ar)parts.push(infoPart('Artista',rr,'fotos',u=>{const g=ART.got.get(INF.ar);return!!g&&(g.fan===u||g.thumb===u)},x=>x.img,pickPhoto));
+  if(INF.A&&al)parts[0].firstChild.after(relBlock(ar,al));
   out.replaceChildren(...parts);
 };
 function infoPart(h,r,what,isOn,url,choose){
@@ -685,6 +686,77 @@ function infoPart(h,r,what,isOn,url,choose){
     s.append(p,el('small','src','Texto: '+r.textSrc));requestAnimationFrame(()=>{if(p.scrollHeight>p.clientHeight+2)p.after(m)})}
   if(r.links.length){const d=el('div','links');for(const l of r.links){const a=el('a','',l.t);a.href=l.u;a.target='_blank';a.rel='noopener';d.append(a)}s.append(d)}
   return s;
+}
+// Edições do disco, como o "Procurar informações do álbum" do Media Player: escolhe a que tem as mesmas músicas e o Nami preenche tudo.
+function relBlock(ar,al){
+  const box=el('div','rel'),go=el('button','relGo');go.innerHTML='<span class="ms" aria-hidden="true">library_music</span> Escolher a edição certa do disco';
+  box.append(el('h4','','Edições do disco'),el('p','note','Como no Media Player: escolha a edição com as mesmas músicas que as suas, e o Nami preenche números e nomes das faixas, álbum, artista, ano e capa.'),go);
+  go.onclick=()=>relList(box,ar,al);return box}
+async function relList(box,ar,al){
+  const A=INF.A,id=INF.run;box.replaceChildren(el('h4','','Edições do disco'),el('p','note busy','Procurando as edições…'));
+  let l;try{l=await mbReleases(ar,al)}catch(e){console.warn(e);l=null}
+  if(id!==INF.run)return;const n=A.tracks.length;
+  if(!l){box.lastChild.replaceWith(el('p','err','Não deu para procurar agora. Tente de novo daqui a pouco.'));return}
+  if(!l.length){box.lastChild.replaceWith(el('p','note','Nenhuma edição encontrada. Confira o nome do artista e do álbum acima.'));return}
+  l=l.map((x,i)=>({x,i})).sort((a,b)=>(a.x.tracks!==n)-(b.x.tracks!==n)||a.i-b.i).map(o=>o.x);
+  const ul=el('ul','rels');
+  for(const x of l){const li=el('li'),b=el('button'),c=el('span','rc'),i=new Image(),t=el('span','rt');
+    i.alt='';i.loading='lazy';i.referrerPolicy='no-referrer';i.onerror=()=>i.remove();i.src=x.thumb;c.append(i);
+    t.append(el('b','',x.title),el('small','',[x.artist,x.year,x.country,x.label].filter(Boolean).join(' · ')),
+      el('small','',[x.format,n2(x.tracks,'faixa','faixas'),x.discs>1&&x.discs+' discos',x.type==='Compilation'&&'coletânea',x.status&&x.status!=='Official'&&'não oficial'].filter(Boolean).join(' · ')));
+    if(x.tracks===n)t.append(el('em','','Mesmo número de músicas que o seu'));
+    b.append(c,t);b.onclick=()=>relShow(box,ar,al,x);li.append(b);ul.append(li)}
+  box.lastChild.replaceWith(el('p','note',`Você tem ${n2(n,'música','músicas')} neste álbum. Toque na edição certa para comparar as faixas.`),ul);
+}
+// Liga cada música sua a uma faixa da edição: pelo nome, depois pela duração e pelo número.
+function matchRel(loc,rt){
+  const words=s=>new Set(norm(s.replace(/\s*[([][^)\]]*[)\]]/g,'')).split(' ').filter(Boolean));
+  const sim=(a,b)=>{const x=words(a),y=words(b);if(!x.size||!y.size)return 0;let k=0;for(const w of x)if(y.has(w))k++;return k/Math.max(x.size,y.size)};
+  const sc=[];loc.forEach((t,i)=>rt.forEach((r,j)=>{const s=sim(t.title,r.title)+(t.dur&&r.dur&&Math.abs(t.dur-r.dur)<4?.3:0)+(t.n&&t.n===r.n&&(t.dn||1)===(r.disc||1)?.2:0);if(s>=.45)sc.push([s,i,j])}));
+  sc.sort((a,b)=>b[0]-a[0]);const m=new Map(),used=new Set();
+  for(const [,i,j] of sc)if(!m.has(loc[i])&&!used.has(j)){m.set(loc[i],rt[j]);used.add(j)}
+  if(loc.length===rt.length){const fl=loc.filter(t=>!m.has(t)),fr=rt.filter((_,j)=>!used.has(j));if(fl.length===fr.length)fl.forEach((t,k)=>m.set(t,fr[k]))} // o que sobrou, na ordem
+  return m}
+async function relShow(box,ar,al,x){
+  const A=INF.A,id=INF.run,back=el('button','link','← Outras edições');back.onclick=()=>relList(box,ar,al);
+  const top=el('div','rhd'),c=el('span','rc'),i=new Image();i.alt='';i.referrerPolicy='no-referrer';i.onerror=()=>i.remove();i.src=x.img;c.append(i);
+  const t=el('span','rt');t.append(el('b','',x.title),el('small','',[x.artist,x.year,x.country,x.label,x.format].filter(Boolean).join(' · ')));top.append(c,t);
+  box.replaceChildren(back,top,el('p','note busy','Lendo as faixas desta edição…'));
+  let R;try{R=await mbRelease(x.id)}catch(e){console.warn(e);R=null}
+  if(id!==INF.run)return;
+  if(!R){box.lastChild.replaceWith(el('p','err','Não deu para ler as faixas agora. Tente de novo.'));return}
+  const m=matchRel(A.tracks,R.tracks),inv=new Map([...m].map(([a,b])=>[b,a])),ol=el('ol','rtr');
+  for(const r of R.tracks){const li=el('li'),mine=inv.get(r);
+    li.append(el('span','n',(R.discs>1?r.disc+'-':'')+r.n),el('span','t',r.title),el('span','d',r.dur?fmt(r.dur):''),
+      el('small',mine?'ok':'no',mine?(norm(mine.title)===norm(r.title)?'✓ você tem':'✓ sua: '+mine.title):'você não tem'));ol.append(li)}
+  const extra=A.tracks.filter(t=>!m.has(t));
+  const sum=el('p','facts',`${m.size} de ${n2(A.tracks.length,'música sua bate','músicas suas batem')} com esta edição.`);
+  const opt=(txt,on)=>{const l=el('label','chk'),c=document.createElement('input');c.type='checkbox';c.checked=on;l.append(c,document.createTextNode(' '+txt));return[l,c]};
+  const [l1,c1]=opt('Números e nomes das faixas, álbum, artista do álbum e ano',m.size>0),[l2,c2]=opt('Capa: salvar como cover.jpg na pasta do álbum',true);
+  const use=el('button','primary','Usar esta edição');
+  box.lastChild.replaceWith(sum,ol,...extra.length?[el('p','note','Suas músicas sem par (ficam como estão): '+extra.map(t=>t.title).join(', '))]:[],l1,l2,use);
+  use.onclick=()=>useRel(A,R,x,m,c1.checked,c2.checked,use);
+}
+async function useRel(A,R,x,m,tags,cov,btn){
+  if(!tags&&!cov)return toast('Marque o que quer usar.');
+  if(!LS.get('rw')){$('infoDlg').close();openEdit({A});return}
+  btn.disabled=true;
+  try{
+    if(cov){btn.textContent='Salvando a capa…';let blob=null;
+      try{const r=await fetch(x.img);if(r.ok)blob=await r.blob()}catch(e){console.warn(e)}
+      if(blob){try{await putCover(A.tracks[0].id,blob.type==='image/jpeg'?blob:await shrink(blob))}catch(e){if(e instanceof LoginNeeded||e.status===403)throw e;console.warn(e);blob=null}}
+      await DB.set('pick:'+A.key,{img:x.img}).catch(()=>{});COV.web.add(x.img);COV.url.set(A.key,x.img);COV.blob.delete(A.key);repaint();
+      toast(blob?'Capa salva na pasta do álbum':'Capa usada no Nami (não deu para salvar na pasta)')}
+    if(tags){$('infoDlg').close();await openEdit({A});if(ED?.A!==A||!ED.rows)return;
+      const set=(k,v)=>{if(v&&$(k).value!==String(v)){$(k).value=String(v);$(k).classList.add('sug')}};
+      set('edAA',R.artist);set('edAlbum',R.title);set('edYear',R.year);
+      for(const r of ED.rows){const t=m.get(r.x);if(!t||r.n.disabled)continue;
+        if(r.n.value!==String(t.n)){r.n.value=String(t.n);r.n.classList.add('sug')}
+        if(t.title&&r.ti.value!==t.title){r.ti.value=t.title;r.ti.classList.add('sug')}
+        if(R.discs>1)r.disc=t.disc}
+      $('edNote').textContent=`Preenchido com a edição ${[x.format,x.year,x.country,x.label].filter(Boolean).join(', ')||'do MusicBrainz'}${R.year?` (ano do lançamento original: ${R.year})`:''}. O que mudou está em cor. Confira e toque em Salvar.`}
+  }catch(e){console.warn(e);if(e instanceof LoginNeeded)fail(e);else if(e.status===403){LS.del('rw');$('infoDlg').close();openEdit({A})}else toast('Não deu: '+e.message)}
+  finally{btn.disabled=false;btn.textContent='Usar esta edição'}
 }
 // Troca a capa/foto em todo lugar que aparece agora.
 function repaint(){$('artHead').dataset.k='';const t=now(),A=t&&S.albums.get(t.ak);if(A){$('miniCov').replaceChildren(cover(A,'sm'));$('bigCov').replaceChildren(cover(A,'big'))}render()}

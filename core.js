@@ -231,6 +231,37 @@ async function searchArtist(name){
   return imgs.length||out.text||out.facts.length?out:null;
 }
 
+/* ---------- edições do disco (como "Procurar informações do álbum" do Media Player) ---------- */
+async function mbGet(path){
+  const w=Math.max(0,mbNext-Date.now());mbNext=Math.max(Date.now(),mbNext)+1200;if(w)await sleep(w);
+  const r=await fetch('https://musicbrainz.org/ws/2/'+path);
+  if(r.status===503){mbNext=Date.now()+3e3;throw new Error('MusicBrainz ocupado')}
+  if(!r.ok)throw new Error('MusicBrainz '+r.status);return r.json();
+}
+const credit=ac=>(ac||[]).map(c=>(c.name||c.artist?.name||'')+(c.joinphrase||'')).join('').trim();
+async function mbReleases(artist,album){ // edições que batem com o nome; até 12, da mais provável para a menos
+  if(NOPHOTO.test(artist||''))artist='';album=albumName(album||'');if(!album)return[];
+  const q=v=>'"'+v.replace(/[\\"]/g,' ')+'"';
+  const j=await mbGet('release/?'+new URLSearchParams({query:'release:'+q(album)+(artist?' AND artist:'+q(artist):''),fmt:'json',limit:'25'}));
+  return (j.releases||[]).filter(x=>x.score>=70).slice(0,12).map(x=>({id:x.id,title:x.title,artist:credit(x['artist-credit']),date:x.date||'',year:+(x.date||'').slice(0,4)||0,
+    country:x.country||'',label:x['label-info']?.[0]?.label?.name||'',tracks:x['track-count']||(x.media||[]).reduce((n,m)=>n+(m['track-count']||0),0),
+    format:[...new Set((x.media||[]).map(m=>m.format).filter(Boolean))].join(' + '),discs:(x.media||[]).length||1,type:x['release-group']?.['primary-type']||'',
+    status:x.status||'',thumb:'https://coverartarchive.org/release/'+x.id+'/front-250',img:'https://coverartarchive.org/release/'+x.id+'/front-500'}));
+}
+async function mbRelease(id){ // faixas da edição escolhida
+  const x=await mbGet('release/'+encodeURIComponent(id)+'?'+new URLSearchParams({inc:'recordings artist-credits labels release-groups',fmt:'json'}));
+  const media=x.media||[],multi=media.length>1;
+  return{id:x.id,title:x.title,artist:credit(x['artist-credit']),year:+(x['release-group']?.['first-release-date']||x.date||'').slice(0,4)||0,discs:media.length||1,
+    tracks:media.flatMap((m,i)=>(m.tracks||[]).map(t=>({disc:multi?(m.position||i+1):0,n:t.position||+t.number||0,title:t.title||t.recording?.title||'',
+      artist:credit(t['artist-credit'])||credit(x['artist-credit']),dur:(t.length||t.recording?.length||0)/1e3})))};
+}
+// Grava a capa como cover.jpg na pasta do álbum (precisa da permissão de alterar arquivos).
+async function putCover(trackId,blob){
+  const it=await graph('/me/drive/items/'+encodeURIComponent(trackId)+'?$select=id,parentReference'),p=it.parentReference?.id;
+  if(!p)throw new Error('Pasta do álbum não encontrada');
+  return graph(`/me/drive/items/${encodeURIComponent(p)}:/cover.jpg:/content`,{method:'PUT',body:blob,headers:{'Content-Type':'image/jpeg'}});
+}
+
 /* ---------- letras ---------- */
 function parseLrc(txt){
   const out=[];let off=0;
