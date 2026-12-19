@@ -672,7 +672,7 @@ function infoPart(h,r,what,isOn,url,choose){
   if(r===undefined){s.append(el('p','err','Não deu para pesquisar agora. Veja se há internet e tente de novo.'));return s}
   if(!r){s.append(el('p','note','Nada encontrado. Confira o nome acima e pesquise de novo.'));return s}
   if(r.imgs.length){
-    const ul=el('ul','picks');
+    const ul=el('ul','imgs');
     for(const x of r.imgs){const li=el('li'),b=el('button'),i=new Image(),u=url(x);i.alt='';i.loading='lazy';i.referrerPolicy='no-referrer';i.src=x.thumb;
       i.onerror=()=>li.remove();b.append(i,el('small','',x.src));b.setAttribute('aria-pressed',isOn(u));b.setAttribute('aria-label','Usar esta imagem ('+x.src+')');
       b.onclick=async()=>{await choose(x);for(const o of ul.querySelectorAll('button'))o.setAttribute('aria-pressed',o===b)};li.append(b);ul.append(li)}
