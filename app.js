@@ -63,7 +63,7 @@ const C=new Intl.Collator('pt-BR',{sensitivity:'base',numeric:true});
 const disc=f=>f.replace(/ \/ (cd|dis[ck]o?|disk)\s*\d+$/i,''); // junta "Álbum / CD1" e "Álbum / CD2"
 // Sem tags, o nome das pastas diz o resto: "Artista / 1986 - Álbum", "Artista - Álbum (1986)" e parecidos.
 const YR=/^(?:(?:19|20)\d\d)$/;
-const GROUP=/^\s*[([]?\s*(19|20)\d\d|\b(albums?|álbu(m|ns)|discograph|discografia|compila|coletâneas?|singles?|eps?|ao vivo|live albums?|bootlegs?|box sets?|studio|est[uú]dio|outros|others|extras?)\b/i;
+const GROUP=/^\s*\d{1,3}\s*$|^\s*[([]?\s*(19|20)\d\d|\b(albums?|álbu(m|ns)|discograph|discografia|compila|coletâneas?|singles?|eps?|ao vivo|live albums?|bootlegs?|box sets?|studio|est[uú]dio|outros|others|extras?)\b/i;
 function fromFolder(path,root){
   const p=disc(path).split(' / '),own=p.at(-1);
   let name=own.replace(/\s*\[[^\]]*(flac|mp3|kbps|320|v0|cd|web|deluxe|remaster)[^\]]*\]/gi,'').trim(),year=0,artist='';
@@ -498,9 +498,9 @@ $('lyrForm').onsubmit=async e=>{e.preventDefault();const t=now(),ul=$('lyrRes');
 boot().catch(fail);
 
 /* ---------- editar músicas ---------- */
-// Muda faixa, título, artistas, álbum, disco e ano dentro da MP3 (tags) e o nome do arquivo, direto no OneDrive.
+// Muda faixa, título, artistas, álbum, disco e ano dentro da MP3 ou M4A (tags) e o nome do arquivo, direto no OneDrive.
 let ED=null;
-const isMp3=t=>/\.mp3$/i.test(t.name||'')||!t.name;
+const isMp3=t=>TAGS.test(t.name||'')||!t.name; // arquivos em que o Nami grava as informações: MP3 e M4A
 const F=['edTrack','edTitle','edArtist','edAA','edAlbum','edDisc','edYear'],KEY={edTrack:'track',edTitle:'title',edArtist:'artist',edAA:'aa',edAlbum:'album',edDisc:'disc',edYear:'year'};
 const num=n=>n?String(n):'';
 // Número da faixa que está no nome do arquivo: "03 - Música", "3. Música", "Track 03", "1-03 Música", "Artista - 03 - Música".
@@ -533,12 +533,12 @@ async function openEdit(o){
     if(!t.name)try{const j=await item(t.id);t.name=j.name;t.tag??=j.cTag}catch(e){fail(e)}
     if(ED!==o)return;
     const n=t.name||'';o.ext=(n.match(/\.[^.]+$/)||[''])[0];$('edFile').value=n.slice(0,n.length-o.ext.length);$('edExt').textContent=o.ext;o.file=$('edFile').value;
-    if(!isMp3(t))$('edNote').textContent='Este arquivo não é MP3: dá para mudar só o nome do arquivo.';
+    if(!isMp3(t))$('edNote').textContent='Neste tipo de arquivo dá para mudar só o nome (o Nami grava informações em MP3 e M4A).';
     for(const k of F)$(k).disabled=!isMp3(t);
     trackSug(true);
   }else{
     await trackRows(o,A);if(ED!==o)return;
-    const n=A.tracks.filter(x=>!isMp3(x)).length;$('edNote').textContent='Vale para as '+n2(A.tracks.length,'música','músicas')+' do álbum.'+(n?' '+n2(n,'arquivo que não é MP3 vai','arquivos que não são MP3 vão')+' ficar como está.':'');
+    const n=A.tracks.filter(x=>!isMp3(x)).length;$('edNote').textContent='Vale para as '+n2(A.tracks.length,'música','músicas')+' do álbum.'+(n?' '+n2(n,'arquivo que não é MP3 nem M4A vai','arquivos que não são MP3 nem M4A vão')+' ficar como está.':'');
   }
   if(!d.open)d.showModal();
 }
