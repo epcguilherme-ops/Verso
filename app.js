@@ -244,7 +244,7 @@ function home(q){
     let i=Math.max(0,L.findIndex(A=>A.key===flowKey));
     const cs=L.map((A,j)=>{const x=cover(A,'fc');x.onclick=e=>{e.stopPropagation();if(j===i)enter({t:'album',k:A.key});else move(j)};flow.append(x);return x});
     function move(j){i=(j+n)%n;flowKey=L[i].key;const A=L[i];
-      cs.forEach((x,k)=>{let d=k-i;if(n>2){if(d>n/2)d-=n;if(d<-n/2)d+=n}x.style.setProperty('--d',d);x.classList.toggle('mid',!d);x.classList.toggle('near',Math.abs(d)===1);x.setAttribute('aria-hidden',Math.abs(d)>1)});
+      cs.forEach((x,k)=>{let d=k-i;if(n>2){if(d>n/2)d-=n;if(d<-n/2)d+=n}d=Math.max(-2,Math.min(2,d));x.style.setProperty('--d',d);x.classList.toggle('mid',!d);x.classList.toggle('near',Math.abs(d)===1);x.setAttribute('aria-hidden',Math.abs(d)>1)});
       tag.textContent=(A===recent[0]?'Cover Flow • Continuar ouvindo':A===H?'Cover Flow • Sugestão de hoje':'Cover Flow • '+(n>1?`${i+1} de ${n}`:'')).toUpperCase();
       ti.textContent=A.title;sub.textContent=[A.artist,A.year].filter(Boolean).join(' · ')}
     let x0=null;flow.onpointerdown=e=>{x0=e.clientX};
