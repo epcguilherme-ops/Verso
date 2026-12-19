@@ -87,11 +87,12 @@ function index(){
     let A=m.get(k);if(!A)m.set(k,A={key:k,title:t.album||F.title,tracks:[],arts:new Set(),aa:'',year:0,fy:F.year,dur:0,imgs:[]});
     A.tracks.push(t);if(t.artist)A.arts.add(t.artist);A.aa||=t.aa;if(t.year&&(!A.year||t.year<A.year))A.year=t.year;A.dur+=t.dur;
     if(t.img&&!A.imgs.includes(t.img))A.imgs.push(t.img);
+    const fd=fileDisc(t.name);t.n=t.track||fileNum(t.name);t.dn=t.disc||(t.track?0:fd)||1; // sem número na tag, usa o do nome do arquivo
   }
   for(const A of m.values()){
     A.year||=A.fy||ALB.year.get(A.key)||0;
     A.artist=A.aa||(A.arts.size===1?[...A.arts][0]:A.arts.size?'Vários artistas':'Artista desconhecido');
-    A.tracks.sort((a,b)=>a.disc-b.disc||a.track-b.track||C.compare(a.title,b.title));
+    A.tracks.sort(byNum);
     A.cands=[...A.imgs.slice(0,2),...A.tracks.slice(0,2).map(t=>t.id)];
   }
   S.albums=m;
@@ -128,7 +129,9 @@ function render(){
   if(v?.t==='album'){
     const A=S.albums.get(v.k);if(!A){S.stack.pop();return render()}
     head(A);tracks=A.tracks.filter(songHit);
-    rows=tracks.map((t,i)=>()=>song(t,(t.track?t.track+'. ':'')+t.title,[t.artist!==A.artist&&t.artist,t.dur&&fmt(t.dur)].filter(Boolean).join(' · '),()=>start(tracks,i)));
+    const discs=new Set(tracks.map(t=>t.dn)).size>1;
+    rows=tracks.map((t,i)=>()=>{const li=song(t,t.title,[t.artist!==A.artist&&t.artist,t.dur&&fmt(t.dur)].filter(Boolean).join(' · '),()=>start(tracks,i)),
+      b=li.firstChild,w=document.createElement('span'),n=el('span','tn',t.n?(discs?t.dn+'-':'')+t.n:'–');w.append(...b.childNodes);b.append(n,w);b.classList.add('wn');return li});
   }else if(!v&&S.tab==='artists'){
     const ar=[...S.artists.values()].filter(R=>hit(R.name+' '+R.albums.map(A=>A.title).join(' '))).sort((a,b)=>C.compare(a.name,b.name));
     shelf=true;what='artistas';tracks=ar.flatMap(R=>R.albums.flatMap(A=>A.tracks));rows=ar.map(R=>()=>artistTile(R));
@@ -140,7 +143,7 @@ function render(){
     tracks=al.flatMap(A=>v?.t==='artist'?A.tracks.filter(t=>t.artist===v.k||A.artist===v.k):A.tracks);
     rows=al.map(A=>()=>tile(A));
   }else if(v?.t==='folder'){
-    tracks=S.tracks.filter(t=>t.folder===v.k&&songHit(t)).sort((a,b)=>a.disc-b.disc||a.track-b.track);
+    tracks=S.tracks.filter(t=>t.folder===v.k&&songHit(t)).sort(byNum);
     rows=tracks.map((t,i)=>()=>song(t,t.title,[t.artist,t.album].filter(Boolean).join(' · '),()=>start(tracks,i),S.albums.get(t.ak)));
   }else if(S.tab==='songs'){
     tracks=S.tracks.filter(songHit);
@@ -510,6 +513,13 @@ const isMp3=t=>TAGS.test(t.name||'')||!t.name; // arquivos em que o Nami grava a
 const F=['edTrack','edTitle','edArtist','edAA','edAlbum','edDisc','edYear'],KEY={edTrack:'track',edTitle:'title',edArtist:'artist',edAA:'aa',edAlbum:'album',edDisc:'disc',edYear:'year'};
 const num=n=>n?String(n):'';
 // Número da faixa que está no nome do arquivo: "03 - Música", "3. Música", "Track 03", "1-03 Música", "Artista - 03 - Música".
+// Disco que está no nome do arquivo: "1-03 Música" ou "203 Música" (disco 2); 0 se não tiver.
+function fileDisc(nm){const b=(nm||'').trim();let m;
+  if(m=b.match(/^(\d{1,2})[-.](\d{1,3})(?=[\s._)-])/))return +m[1];
+  if(m=b.match(/^\(?(\d{3})(?=[\s._)-])/))return Math.floor(+m[1]/100);
+  return 0}
+// Ordem das faixas: disco, depois o número (as sem número vão para o fim), depois o nome.
+function byNum(a,b){return a.dn-b.dn||!a.n-!b.n||a.n-b.n||C.compare(a.title,b.title)}
 function fileNum(nm){
   const b=(nm||'').replace(/\.[^.]+$/,'').trim();let m;
   if(m=b.match(/^(\d{1,2})[-.](\d{1,3})(?=[\s._)-])/))return +m[2]||0;       // disco-faixa

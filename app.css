@@ -68,6 +68,9 @@ label{display:block;margin:20px 0 6px;font-weight:600;font-size:14px}
 .list li.ed{display:flex;align-items:stretch}.list li.ed>button:first-child{flex:1;min-width:0}
 .list button.ed{width:52px;flex:none;text-align:center;padding:0;color:var(--dim);display:grid;place-items:center}
 .list button.ed .ms{font-size:20px}
+.list .wn{display:flex;gap:12px;align-items:center;padding-left:8px}.list .wn>span:last-child{min-width:0;flex:1}
+.list .tn{flex:none;min-width:30px;text-align:right;color:var(--dim);font:500 13px/22px var(--mono);font-variant-numeric:tabular-nums}
+.list .on .tn{color:var(--prit)}
 
 /* biblioteca: celular */
 #lib{max-width:1240px;margin:auto;padding:0 16px calc(170px + env(safe-area-inset-bottom))}
