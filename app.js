@@ -163,7 +163,7 @@ function render(){
 function head(A){
   const c=$('albCov');c.replaceChildren(cover(A,'big'));$('albT').textContent=A.title;$('albA').textContent=A.artist;
   $('albM').textContent=[A.year,n2(A.tracks.length,'música','músicas'),A.dur&&mins(A.dur)].filter(Boolean).join(' · ');
-  $('albPlay').onclick=()=>start(A.tracks,0);$('albEd').onclick=()=>openEdit({A});
+  $('albPlay').onclick=()=>start(A.tracks,0);$('albEd').onclick=()=>openEdit({A});$('albSrch').onclick=()=>openInfo({A});
   $('albShuf').onclick=()=>{S.shuffle=true;LS.set('shuffle',true);modes();start(A.tracks,Math.floor(Math.random()*A.tracks.length))};
 }
 function artistTile(R){
@@ -175,7 +175,7 @@ function artHead(k){
   const R=S.artists.get(k),h=$('artHead');$('artN').textContent=k;
   if(h.dataset.k!==k){h.dataset.k=k;$('artBg').replaceChildren(R?photo(R,'fan','bg'):'');}
   const all=()=>S.vis;
-  $('artPlay').onclick=()=>start(all(),0);
+  $('artPlay').onclick=()=>start(all(),0);$('artSrch').onclick=()=>openInfo({ar:k});
   $('artShuf').onclick=()=>{const l=all();S.shuffle=true;LS.set('shuffle',true);modes();start(l,Math.floor(Math.random()*l.length))};
 }
 function tile(A){
@@ -318,7 +318,7 @@ async function fetchPhoto(R){ // undefined = tentar de novo depois
 const COV={web:new Set(),blob:new Map(),url:new Map(),wait:new Map(),q:[],busy:0,run:new Map(),stop:false};
 const hue=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;return h%360};
 function cover(A,cls){
-  const d=document.createElement('div');d.className='cov'+(cls?' '+cls:'');d.style.setProperty('--h',hue(A.key));
+  const d=document.createElement('div');d.className='cov'+(cls?' '+cls:'');d.style.setProperty('--h',hue(A.key));d._key=A.key;
   d.dataset.ini=(A.title.match(/[\p{L}\p{N}]/gu)||['♪']).slice(0,2).join('').toUpperCase();
   const u=COV.url.get(A.key);if(u)put(d,u,A);else if(u===undefined){d._A=A;seen.observe(d)}
   return d;
@@ -342,6 +342,7 @@ async function shrink(b){try{const bm=await createImageBitmap(b),s=Math.min(1,48
   c.width=Math.round(bm.width*s);c.height=Math.round(bm.height*s);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);bm.close?.();
   return await new Promise(r=>c.toBlob(r,'image/jpeg',.86))||b}catch{return b}}
 async function fetchCover(A){
+  const pk=await DB.get('pick:'+A.key).catch(()=>null);if(pk?.img){COV.web.add(pk.img);return pk.img} // escolhida em Pesquisar
   const key='cov:'+A.key,sig=A.cands.join(','),c=await DB.get(key).catch(()=>null);
   if(c?.blob&&c.sig===sig){COV.blob.set(A.key,c.blob);return URL.createObjectURL(c.blob)}
   if(c?.url&&c.sig===sig&&Date.now()-c.at<36e5*6)return c.url;
@@ -644,3 +645,54 @@ $('edForm').onsubmit=async e=>{
   finally{$('edSave').disabled=false;if(!$('edErr').textContent)$('edNote').textContent=''}
 };
 $('nowEd').onclick=()=>{if(now())openEdit({t:now()})};
+
+/* ---------- pesquisar artista e álbum ---------- */
+// Mostra capas, fotos, textos e dados achados na internet. Tocar numa imagem passa a usá-la no Nami (só neste aparelho).
+let INF=null;
+function openInfo(o){
+  const t=o.t,A=o.A||(t&&S.albums.get(t.ak)),ar=o.ar||t?.artist||A?.artist||'';
+  INF={A,ar,run:0};$('infoAr').value=NOPHOTO.test(ar)?'':ar;$('infoAl').value=A?A.title:'';$('infoAlBox').hidden=!A;
+  $('infoDlg').showModal();$('infoForm').requestSubmit();
+}
+$('infoClose').onclick=()=>$('infoDlg').close();
+$('infoForm').onsubmit=async e=>{e.preventDefault();if(!INF)return;const id=++INF.run,ar=$('infoAr').value.trim(),al=INF.A?$('infoAl').value.trim():'';
+  const q=[ar,al].filter(Boolean).join(' '),g='https://www.google.com/search?q='+encodeURIComponent(q);
+  $('infoG').href=g;$('infoGi').href=g+'&udm=2';$('infoYt').href='https://www.youtube.com/results?search_query='+encodeURIComponent(q);$('infoWeb').hidden=!q;
+  const out=$('infoOut');if(!q)return out.replaceChildren(el('p','note','Escreva o nome do artista ou do álbum.'));
+  out.replaceChildren(el('p','note busy','Pesquisando…'));
+  const [ra,rr]=await Promise.all([INF.A&&al?searchAlbum(ar,al).catch(()=>undefined):null,ar?searchArtist(ar).catch(()=>undefined):null]);
+  if(id!==INF.run||!$('infoDlg').open)return;
+  const parts=[];
+  if(INF.A&&al)parts.push(infoPart('Álbum',ra,'capas',u=>COV.url.get(INF.A.key)===u,x=>x.src==='TheAudioDB'?x.thumb:x.img,pickCover));
+  if(ar)parts.push(infoPart('Artista',rr,'fotos',u=>{const g=ART.got.get(INF.ar);return!!g&&(g.fan===u||g.thumb===u)},x=>x.img,pickPhoto));
+  out.replaceChildren(...parts);
+};
+function infoPart(h,r,what,isOn,url,choose){
+  const s=el('section','info');s.append(el('h3','',h));
+  if(r===undefined){s.append(el('p','err','Não deu para pesquisar agora. Veja se há internet e tente de novo.'));return s}
+  if(!r){s.append(el('p','note','Nada encontrado. Confira o nome acima e pesquise de novo.'));return s}
+  if(r.imgs.length){
+    const ul=el('ul','picks');
+    for(const x of r.imgs){const li=el('li'),b=el('button'),i=new Image(),u=url(x);i.alt='';i.loading='lazy';i.referrerPolicy='no-referrer';i.src=x.thumb;
+      i.onerror=()=>li.remove();b.append(i,el('small','',x.src));b.setAttribute('aria-pressed',isOn(u));b.setAttribute('aria-label','Usar esta imagem ('+x.src+')');
+      b.onclick=async()=>{await choose(x);for(const o of ul.querySelectorAll('button'))o.setAttribute('aria-pressed',o===b)};li.append(b);ul.append(li)}
+    s.append(ul,el('p','note','Toque numa imagem para usar no Nami.'));
+    const back=el('button','link',what==='capas'?'Voltar à capa original':'Voltar à foto original');back.onclick=async()=>{await choose(null);for(const o of ul.querySelectorAll('button'))o.setAttribute('aria-pressed',false);toast(what==='capas'?'Capa original de volta':'Foto original de volta')};s.append(back);
+  }
+  if(r.facts.length)s.append(el('p','facts',r.facts.join(' · ')));
+  if(r.text){const p=el('p','txt',r.text),m=el('button','link','Ler tudo');p.title='Fonte: '+r.textSrc;
+    m.onclick=()=>{p.classList.toggle('open');m.textContent=p.classList.contains('open')?'Ler menos':'Ler tudo'};
+    s.append(p,el('small','src','Texto: '+r.textSrc));requestAnimationFrame(()=>{if(p.scrollHeight>p.clientHeight+2)p.after(m)})}
+  if(r.links.length){const d=el('div','links');for(const l of r.links){const a=el('a','',l.t);a.href=l.u;a.target='_blank';a.rel='noopener';d.append(a)}s.append(d)}
+  return s;
+}
+// Troca a capa/foto em todo lugar que aparece agora.
+function repaint(){$('artHead').dataset.k='';const t=now(),A=t&&S.albums.get(t.ak);if(A){$('miniCov').replaceChildren(cover(A,'sm'));$('bigCov').replaceChildren(cover(A,'big'))}render()}
+async function pickCover(x){const A=INF.A;
+  if(x){const u=x.src==='TheAudioDB'?x.thumb:x.img;await DB.set('pick:'+A.key,{img:u}).catch(()=>{});COV.web.add(u);COV.url.set(A.key,u);COV.blob.delete(A.key);toast('Capa trocada')}
+  else{await DB.set('pick:'+A.key,null).catch(()=>{});COV.url.delete(A.key)}
+  repaint()}
+async function pickPhoto(x){const n=INF.ar,R=S.artists.get(n),key='art:'+norm(n);
+  if(x){const g={thumb:x.thumb,fan:x.img,src:x.src,file:R?.file??null};await DB.set(key,g).catch(()=>{});ART.got.set(n,g);toast('Foto trocada')}
+  else{await DB.set(key,{}).catch(()=>{});ART.got.delete(n)}
+  repaint()}

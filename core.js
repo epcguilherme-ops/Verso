@@ -118,18 +118,22 @@ async function scan(root,onProgress,fresh){ // fresh: relê das MP3 até o que j
 // A chave gratuita aceita 30 consultas por minuto: as buscas saem uma de cada vez, com intervalo.
 const ADB='https://www.theaudiodb.com/api/v1/json/123/search.php?s=';
 let adbNext=0;
-async function audioDb(name){
+async function adbJson(url){ // TheAudioDB com intervalo entre consultas (30 por minuto)
   for(let n=0;n<3;n++){
     const w=Math.max(0,adbNext-Date.now());adbNext=Math.max(Date.now(),adbNext)+2100;if(w)await sleep(w);
-    const r=await fetch(ADB+encodeURIComponent(name));
+    const r=await fetch(url);
     if(r.status===429){adbNext=Date.now()+3e4;continue}
-    if(!r.ok)throw new Error('TheAudioDB '+r.status);
-    const l=(await r.json().catch(()=>null))?.artists||[],a=l.find(x=>norm(x.strArtist)===norm(name))||(l.length===1?l[0]:null);
-    if(!a?.strArtistThumb&&!a?.strArtistFanart)return null;
-    const th=a.strArtistThumb,fa=a.strArtistFanart||a.strArtistFanart2;
-    return{thumb:th?th+'/medium':fa+'/medium',fan:fa||th,src:'TheAudioDB'};
+    if(r.status===404)return null;if(!r.ok)throw new Error('TheAudioDB '+r.status);
+    return await r.json().catch(()=>null);
   }
   throw new Error('TheAudioDB ocupado');
+}
+async function adbArtist(name){const l=(await adbJson(ADB+encodeURIComponent(name)))?.artists||[];return l.find(x=>norm(x.strArtist)===norm(name))||(l.length===1?l[0]:null)}
+async function audioDb(name){
+  const a=await adbArtist(name);
+  if(!a?.strArtistThumb&&!a?.strArtistFanart)return null;
+  const th=a.strArtistThumb,fa=a.strArtistFanart||a.strArtistFanart2;
+  return{thumb:th?th+'/medium':fa+'/medium',fan:fa||th,src:'TheAudioDB'};
 }
 const MUSICAL=/\b(band|banda|grupo|group|cantor|cantora|singer|songwriter|compositor|compositora|músic|music|rapper|duo|dupla|trio|orquestra|orchestra|DJ|pianist|guitarr|guitarist|violonista|sambista|instrumentist|vocalist|conjunto|ensemble|artista)/i;
 async function wikiPhoto(name){
@@ -148,17 +152,11 @@ async function artistPhoto(name){if(NOPHOTO.test(name))return null;return await 
 /* ---------- capa e ano do álbum ---------- */
 // Primeiro o TheAudioDB; se não achar, o MusicBrainz com as capas do Cover Art Archive (1 consulta por segundo).
 const albumName=s=>s.replace(/\s*[([][^)\]]*[)\]]\s*/g,' ').replace(/\s+/g,' ').trim()||s;
+async function adbAlbumRaw(artist,album){const l=(await adbJson('https://www.theaudiodb.com/api/v1/json/123/searchalbum.php?'+new URLSearchParams({s:artist,a:album})))?.album||[];
+  return l.find(x=>norm(x.strAlbum)===norm(album))||l[0]||null}
 async function adbAlbum(artist,album){
-  for(let n=0;n<3;n++){
-    const w=Math.max(0,adbNext-Date.now());adbNext=Math.max(Date.now(),adbNext)+2100;if(w)await sleep(w);
-    const r=await fetch('https://www.theaudiodb.com/api/v1/json/123/searchalbum.php?'+new URLSearchParams({s:artist,a:album}));
-    if(r.status===429){adbNext=Date.now()+3e4;continue}
-    if(r.status===404)return null;if(!r.ok)throw new Error('TheAudioDB '+r.status);
-    const l=(await r.json().catch(()=>null))?.album||[],a=l.find(x=>norm(x.strAlbum)===norm(album))||l[0];
-    if(!a)return null;
-    return{img:a.strAlbumThumb?a.strAlbumThumb+'/medium':null,year:+a.intYearReleased||0};
-  }
-  throw new Error('TheAudioDB ocupado');
+  const a=await adbAlbumRaw(artist,album);if(!a)return null;
+  return{img:a.strAlbumThumb?a.strAlbumThumb+'/medium':null,year:+a.intYearReleased||0};
 }
 let mbNext=0;
 async function mbAlbum(artist,album){
@@ -175,6 +173,62 @@ async function albumOnline(artist,album){
   let o=artist?await adbAlbum(artist,album).catch(e=>{console.warn(e);return null}):null;
   if(!o?.img||!o.year){const m=await mbAlbum(artist,album).catch(e=>{if(!o)throw e;return null});if(m)o={img:o?.img||m.img,year:o?.year||m.year}}
   return o&&(o.img||o.year)?o:null;
+}
+
+/* ---------- pesquisar informações (botão Pesquisar) ---------- */
+// Junta o que a internet tem sobre o álbum e o artista: capas, fotos, textos e dados.
+const ptEn=(o,k)=>(o?.[k+'PT']||o?.[k+'EN']||'').trim();
+async function wikiPage(q,test){ // primeiro verbete da busca que passa no teste; português antes de inglês
+  for(const lang of ['pt','en']){
+    const r=await fetch(`https://${lang}.wikipedia.org/w/api.php?`+new URLSearchParams({action:'query',list:'search',srsearch:q,srlimit:'3',format:'json',origin:'*'}));
+    if(!r.ok)continue;const hits=(await r.json())?.query?.search||[];
+    for(const h of hits){
+      const s=await fetch(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(h.title.replace(/ /g,'_'))}`);
+      if(!s.ok)continue;const j=await s.json();if(j.type!=='standard'||!test(j))continue;
+      return{text:j.extract||'',url:j.content_urls?.desktop?.page,img:j.originalimage&&Math.max(j.originalimage.width,j.originalimage.height)<=2200?j.originalimage.source:j.thumbnail?.source,thumb:j.thumbnail?.source};
+    }
+  }
+  return null;
+}
+async function mbCovers(artist,album){
+  const w=Math.max(0,mbNext-Date.now());mbNext=Math.max(Date.now(),mbNext)+1200;if(w)await sleep(w);
+  const q=v=>'"'+v.replace(/[\\"]/g,' ')+'"';
+  const r=await fetch('https://musicbrainz.org/ws/2/release-group/?'+new URLSearchParams({query:'releasegroup:'+q(album)+(artist?' AND artist:'+q(artist):''),fmt:'json',limit:'6'}));
+  if(!r.ok)throw new Error('MusicBrainz '+r.status);
+  const l=((await r.json())['release-groups']||[]).filter(x=>x.score>=80).slice(0,4);
+  return{year:+(l[0]?.['first-release-date']||'').slice(0,4)||0,type:l[0]?.['primary-type']||'',
+    imgs:l.map(g=>({img:'https://coverartarchive.org/release-group/'+g.id+'/front-500',thumb:'https://coverartarchive.org/release-group/'+g.id+'/front-250',src:'Cover Art Archive'})),
+    url:l[0]&&'https://musicbrainz.org/release-group/'+l[0].id};
+}
+const inName=(t,w)=>norm(t).includes(norm(w));
+async function searchAlbum(artist,album){
+  if(NOPHOTO.test(artist||''))artist='';album=albumName(album||'');if(!album)return null;
+  const [a,m,w]=await Promise.all([
+    artist?adbAlbumRaw(artist,album).catch(e=>{console.warn(e);return null}):null,
+    mbCovers(artist,album).catch(e=>{console.warn(e);return null}),
+    wikiPage(`"${album}" ${artist} álbum`,j=>inName(j.title,album)&&/(album|álbum|disco|ep|trilha|soundtrack|compila)/i.test(j.description||j.extract?.slice(0,200)||'')).catch(e=>{console.warn(e);return null})]);
+  const imgs=[];
+  if(a?.strAlbumThumb)imgs.push({img:a.strAlbumThumb,thumb:a.strAlbumThumb+'/medium',src:'TheAudioDB'});
+  if(m)imgs.push(...m.imgs);
+  if(w?.img)imgs.push({img:w.img,thumb:w.thumb||w.img,src:'Wikipédia'});
+  const text=ptEn(a,'strDescription'),facts=[+a?.intYearReleased||m?.year||0,a?.strGenre,a?.strStyle,a?.strLabel].filter(Boolean);
+  const out={imgs,facts:[...new Set(facts)],text:text||w?.text||'',textSrc:text?'TheAudioDB':w?.text?'Wikipédia':'',links:[w?.url&&{t:'Wikipédia',u:w.url},m?.url&&{t:'MusicBrainz',u:m.url}].filter(Boolean)};
+  return imgs.length||out.text||out.facts.length?out:null;
+}
+async function searchArtist(name){
+  if(!name||NOPHOTO.test(name))return null;
+  const [a,w]=await Promise.all([
+    adbArtist(name).catch(e=>{console.warn(e);return null}),
+    wikiPage(name,j=>inName(j.title,name)&&MUSICAL.test((j.description||'')+' '+(j.extract||'').slice(0,200))).catch(e=>{console.warn(e);return null})]);
+  const imgs=[];
+  for(const k of ['strArtistThumb','strArtistFanart','strArtistFanart2','strArtistFanart3','strArtistFanart4','strArtistWideThumb'])
+    if(a?.[k])imgs.push({img:a[k],thumb:a[k]+'/medium',src:'TheAudioDB'});
+  if(w?.img)imgs.push({img:w.img,thumb:w.thumb||w.img,src:'Wikipédia'});
+  const born=a?.intFormedYear||a?.intBornYear,text=ptEn(a,'strBiography');
+  const facts=[a?.strCountry,born&&born!=='0'&&(a.intFormedYear?'desde ':'nasceu em ')+born,a?.strGenre,a?.strStyle].filter(Boolean);
+  const out={imgs,facts:[...new Set(facts)],text:text||w?.text||'',textSrc:text?'TheAudioDB':w?.text?'Wikipédia':'',logo:a?.strArtistLogo||'',
+    links:[w?.url&&{t:'Wikipédia',u:w.url},a?.strWebsite&&{t:'Site oficial',u:/^https?:/.test(a.strWebsite)?a.strWebsite:'https://'+a.strWebsite}].filter(Boolean)};
+  return imgs.length||out.text||out.facts.length?out:null;
 }
 
 /* ---------- letras ---------- */
