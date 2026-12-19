@@ -214,7 +214,7 @@ function rail(title,items,more,cls){const s=el('section','rail'),h=el('div','rh'
   const ul=el('ul','shelf scroll'+(cls?' '+cls:''));ul.append(...items);s.append(h,ul);return s}
 function goTab(t){S.tab=t;S.stack=[];S.limit=150;render();scrollTo(0,0)}
 function shuffled(l){if(!l.length)return;S.shuffle=true;LS.set('shuffle',true);modes();start(l,Math.floor(Math.random()*l.length))}
-let homeSig='';
+let homeSig='',flowKey='';
 function home(q){
   const box=$('home'),hist=LS.get('hist',[]),sig=[q,S.tracks.length,S.albums.size,ALB.year.size,hist.join(),now()?.id,new Date().toDateString()].join('|');
   if(sig===homeSig&&box.childElementCount)return;homeSig=sig;
@@ -238,16 +238,22 @@ function home(q){
   // Atalhos em pílulas, como os climas do YouTube Music.
   {const a=el('div','quick'),s=el('button','on'),r=el('button');icon(s,'shuf');s.append(' Aleatório');s.onclick=()=>shuffled(S.tracks);
     icon(r,'casino');r.append(' Me surpreenda');r.onclick=()=>enter({t:'album',k:al[Math.floor(Math.random()*al.length)].key});a.append(s,r);out.push(a)}
-  // Cover Flow: o álbum em destaque no meio, os vizinhos menores dos lados.
-  {const c=el('div','hero'),flow=el('div','flow'),txt=el('div','ht'),b=el('button','play');
-    const side=[...recent.slice(1),...daily(al,4,5)].filter((A,i,l)=>A!==H&&l.indexOf(A)===i).slice(0,2);
-    const go=A=>e=>{e.stopPropagation();enter({t:'album',k:A.key})};
-    if(side[0]){const x=cover(side[0],'side');x.onclick=go(side[0]);flow.append(x)}
-    flow.append(cover(H,'mid'));
-    if(side[1]){const x=cover(side[1],'side');x.onclick=go(side[1]);flow.append(x)}
-    txt.append(el('small','',(recent[0]?'Cover Flow • Continuar ouvindo':'Cover Flow • Sugestão de hoje').toUpperCase()),el('b','',H.title),el('span','',[H.artist,H.year].filter(Boolean).join(' · ')));
-    icon(b,'play');b.append(' Tocar agora');b.onclick=e=>{e.stopPropagation();start(H.tracks,0)};c.append(flow,txt,b);c.onclick=()=>enter({t:'album',k:H.key});c.setAttribute('role','button');c.tabIndex=0;
-    c.onkeydown=e=>{if(e.key==='Enter')c.click()};out.push(c)}
+  // Cover Flow: carrossel de discos. Toque no disco do lado (ou arraste) para passar; toque no do meio para abrir.
+  {const c=el('div','hero'),flow=el('div','flow'),txt=el('div','ht'),tag=el('small'),ti=el('b'),sub=el('span'),b=el('button','play');
+    const L=[H,...recent,...daily(al,12,5)].filter((A,i,l)=>l.indexOf(A)===i).slice(0,12),n=L.length;
+    let i=Math.max(0,L.findIndex(A=>A.key===flowKey));
+    const cs=L.map((A,j)=>{const x=cover(A,'fc');x.onclick=e=>{e.stopPropagation();if(j===i)enter({t:'album',k:A.key});else move(j)};flow.append(x);return x});
+    function move(j){i=(j+n)%n;flowKey=L[i].key;const A=L[i];
+      cs.forEach((x,k)=>{let d=k-i;if(n>2){if(d>n/2)d-=n;if(d<-n/2)d+=n}x.style.setProperty('--d',d);x.classList.toggle('mid',!d);x.classList.toggle('near',Math.abs(d)===1);x.setAttribute('aria-hidden',Math.abs(d)>1)});
+      tag.textContent=(A===recent[0]?'Cover Flow • Continuar ouvindo':A===H?'Cover Flow • Sugestão de hoje':'Cover Flow • '+(n>1?`${i+1} de ${n}`:'')).toUpperCase();
+      ti.textContent=A.title;sub.textContent=[A.artist,A.year].filter(Boolean).join(' · ')}
+    let x0=null;flow.onpointerdown=e=>{x0=e.clientX};
+    flow.onpointerup=e=>{if(x0===null)return;const dx=e.clientX-x0;x0=null;if(Math.abs(dx)>40){flow._sw=Date.now();move(i+(dx<0?1:-1))}};
+    flow.addEventListener('click',e=>{if(Date.now()-(flow._sw||0)<300)e.stopPropagation()},true);
+    txt.append(tag,ti,sub);icon(b,'play');b.append(' Tocar agora');b.onclick=e=>{e.stopPropagation();start(L[i].tracks,0)};c.append(flow,txt,b);
+    c.onclick=()=>enter({t:'album',k:L[i].key});c.setAttribute('role','button');c.tabIndex=0;
+    c.onkeydown=e=>{if(e.key==='Enter')c.click();if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();move(i+(e.key==='ArrowRight'?1:-1))}};
+    move(i);out.push(c)}
   // Escolhas rápidas: músicas soltas sorteadas do dia, com a duração ao lado.
   {const pk=daily(S.tracks,6,13);if(pk.length>2){const s=el('section','rail'),h=el('div','rh'),ul=el('ul','picks'),all=el('button','pill','Tocar tudo');
     all.onclick=()=>start(pk,0);h.append(el('h2','','Escolhas rápidas'),all);
