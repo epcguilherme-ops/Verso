@@ -395,9 +395,10 @@ async function load(at=0){
   try{
     const pre=S.nextUrl,fresh=pre&&pre.id===t.id&&Date.now()-pre.when<30*6e4;S.nextUrl=null;
     // A próxima já está baixada no segundo tocador: troca na hora, sem esperar a internet.
-    // Sem esse intervalo em silêncio o Android (tela apagada, carro) não encerra a reprodução.
+    // A anterior só é calada quando a nova já está soando: o Android (tela apagada) encerra o
+    // serviço de mídia do Chrome se houver qualquer instante sem som, e depois não deixa reabrir.
     if(fresh&&spare.dataset.id===t.id&&!spare.error){const old=audio;audio=spare;spare=old;audio.volume=old.volume;
-      if(at)audio.currentTime=at;const p=audio.play();clearSpare();refresh();return await p}
+      if(at)audio.currentTime=at;const p=audio.play();retire(old);refresh();return await p}
     clearSpare();
     const u=fresh?pre.url:await fileUrl(t.id);
     if(id!==S.loadId)return;
@@ -405,13 +406,16 @@ async function load(at=0){
   }catch(e){if(id!==S.loadId||e.name==='AbortError')return;if(e.name==='NotAllowedError'){S.resume=document.hidden;return toast('Toque em ▶ para começar')}if(e.name!=='NotSupportedError')fail(e)}
 }
 async function prefetch(){const p=peek();if(p<0||S.repeat==='one')return;const t=S.queue[S.order[p]];
-  if(S.nextUrl?.id===t.id||prefetch.busy)return;prefetch.busy=true;
+  if(S.nextUrl?.id===t.id||prefetch.busy||S.retiring)return;prefetch.busy=true;
   try{const url=await fileUrl(t.id);if(now()&&peek()===p&&S.queue[S.order[p]]===t){S.nextUrl={id:t.id,url,when:Date.now()};spare.dataset.id=t.id;spare.src=url;spare.load()}findLyrics(t).catch(()=>{})}catch{}finally{setTimeout(()=>prefetch.busy=false,5e3)}}
 function go(d){if(d<0&&audio.currentTime>4){audio.currentTime=0;return}
   const p=d>0?peek():Math.max(0,S.pos-1);if(p<0){audio.pause();audio.currentTime=0;return}S.pos=p;S.retry=0;load()}
 function toggle(){if(!now())return;if(!audio.paused)return audio.pause();
   if(!audio.currentSrc||audio.error)return load(audio.currentTime||0);audio.play().catch(()=>{})}
-function clearSpare(){if(!spare.getAttribute('src'))return;delete spare.dataset.id;spare.pause();spare.removeAttribute('src');spare.load()}
+// Cala o tocador anterior assim que o novo começa a tocar (ou em 1,5 s, no máximo).
+function retire(old){const r=S.retiring={};const done=()=>{if(S.retiring!==r)return;S.retiring=null;if(spare===old)clearSpare()};
+  audio.addEventListener('playing',done,{once:true});setTimeout(done,1500)}
+function clearSpare(){S.retiring=null;if(!spare.getAttribute('src'))return;delete spare.dataset.id;spare.pause();spare.removeAttribute('src');spare.load()}
 function dropNext(){S.nextUrl=null;clearSpare()}
 // Eventos dos dois tocadores; só o que está tocando conta.
 const on=(ev,f)=>{for(const el of [$('audio'),$('audio2')])el['on'+ev]=e=>{if(e.target===audio)f(e)}};
@@ -428,7 +432,11 @@ let drag=false;
 // Pinta a parte já tocada da barra (o Chrome não faz isso sozinho).
 const fill=r=>r.style.setProperty('--p',r.value/r.max*100+'%');
 function onTime(){const d=audio.duration,c=audio.currentTime;if(!drag){$('seek').value=$('mSeek').value=d?c/d*1000:0;fill($('seek'));fill($('mSeek'));$('tCur').textContent=$('mCur').textContent=fmt(c)}
-  if(d&&(c>20||d-c<25))prefetch();sync()}
+  if(d&&(c>20||d-c<25))prefetch();handoff(d-c);sync()}
+// Começa a próxima um pouquinho antes do fim desta, para nunca haver silêncio entre as faixas.
+function handoff(left){if(!(left<1.2)||audio.paused||S.hand===S.loadId||S.repeat==='one')return;const p=peek(),t=p>=0&&S.queue[S.order[p]];
+  if(!t||spare.dataset.id!==t.id||S.nextUrl?.id!==t.id||spare.readyState<3)return;
+  const id=S.hand=S.loadId;setTimeout(()=>{if(S.loadId===id&&!audio.paused)go(1)},Math.max(0,(left-.3)*1e3))}
 on('timeupdate',onTime);
 function onDur(){if(isFinite(audio.duration))$('tDur').textContent=$('mDur').textContent=fmt(audio.duration)}
 on('durationchange',onDur);
