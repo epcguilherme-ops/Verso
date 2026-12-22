@@ -303,13 +303,13 @@ async function fetchPhoto(R){ // undefined = tentar de novo depois
   if(c&&(c.file||null)===R.file){
     if(c.blob){const u=URL.createObjectURL(c.blob);return{thumb:u,fan:u}}
     if(c.thumb||c.fan)return c;
-    if(c.miss&&Date.now()-c.miss<14*864e5)return null;
+    if(c.miss&&c.v===2&&Date.now()-c.miss<14*864e5)return null; // v2: depois que o Wikidata entrou
   }
   // Ninguém mais olhando (rolou a tela rápido): deixa para depois e não gasta consulta.
   if(![...(ART.wait.get(R.name)||[])].some(d=>d.isConnected))return undefined;
   try{
     if(R.file){const u=await thumbUrl(R.file);if(u){const r=await fetch(u);if(r.ok){const blob=await shrink(await r.blob());await DB.set(key,{blob,file:R.file}).catch(()=>{});const o=URL.createObjectURL(blob);return{thumb:o,fan:o}}}}
-    const g=await artistPhoto(R.name);await DB.set(key,g?{...g,file:R.file}:{miss:Date.now(),file:R.file}).catch(()=>{});return g;
+    const g=await artistPhoto(R.name);await DB.set(key,g?{...g,file:R.file}:{miss:Date.now(),v:2,file:R.file}).catch(()=>{});return g;
   }catch(e){console.warn(e);return undefined}
 }
 
@@ -343,6 +343,7 @@ async function shrink(b){try{const bm=await createImageBitmap(b),s=Math.min(1,48
   return await new Promise(r=>c.toBlob(r,'image/jpeg',.86))||b}catch{return b}}
 async function fetchCover(A){
   const pk=await DB.get('pick:'+A.key).catch(()=>null);if(pk?.img){COV.web.add(pk.img);return pk.img} // escolhida em Pesquisar
+  if(pk?.blob){COV.blob.set(A.key,pk.blob);return URL.createObjectURL(pk.blob)}
   const key='cov:'+A.key,sig=A.cands.join(','),c=await DB.get(key).catch(()=>null);
   if(c?.blob&&c.sig===sig){COV.blob.set(A.key,c.blob);return URL.createObjectURL(c.blob)}
   if(c?.url&&c.sig===sig&&Date.now()-c.at<36e5*6)return c.url;
@@ -645,7 +646,9 @@ $('edForm').onsubmit=async e=>{
         done++}
       for(const {r} of list)if(r.tmp){const j=await rename(r.x.id,r.tmp+r.ext);r.x.name=j.name;if(r.x.lrc)await rename(r.x.lrc,base(j.name)+'.lrc').catch(()=>{})}
     }
+    const oldKey=A?.key,oldAA=A?.artist;
     index();await DB.set('tracks',S.tracks).catch(()=>{});
+    if(A)await carry(oldKey,oldAA,S.albums.get(A.tracks[0]?.ak));
     const f=(t||A.tracks[0]);if(key&&f&&S.albums.has(f.ak)&&(A||!S.albums.has(key)))view().k=f.ak; // o álbum pode ter mudado de nome
     if(now()&&(t?now()===t:A.tracks.includes(now())))info()
     render();ED=null;$('edDlg').close();toast(t?'Música atualizada':'Álbum atualizado');
@@ -653,13 +656,18 @@ $('edForm').onsubmit=async e=>{
   finally{$('edSave').disabled=false;if(!$('edErr').textContent)$('edNote').textContent=''}
 };
 $('nowEd').onclick=()=>{if(now())openEdit({t:now()})};
+// Álbum ou artista mudou de nome na edição: a capa e a foto escolhidas vão junto.
+async function carry(oldKey,oldAA,N){if(!N)return;
+  if(N.key!==oldKey){const p=await DB.get('pick:'+oldKey).catch(()=>null);if(p&&!(await DB.get('pick:'+N.key).catch(()=>null))){await DB.set('pick:'+N.key,p).catch(()=>{});COV.url.delete(N.key)}}
+  if(oldAA&&N.artist!==oldAA){const c=await DB.get('art:'+norm(oldAA)).catch(()=>null),k='art:'+norm(N.artist);
+    if(c?.pick&&!(await DB.get(k).catch(()=>null))?.pick){await DB.set(k,{...c,file:S.artists.get(N.artist)?.file??null}).catch(()=>{});ART.got.delete(N.artist)}}}
 
 /* ---------- pesquisar artista e álbum ---------- */
 // Mostra capas, fotos, textos e dados achados na internet. Tocar numa imagem passa a usá-la no Nami (só neste aparelho).
 let INF=null;
 function openInfo(o){
   const t=o.t,A=o.A||(t&&S.albums.get(t.ak)),ar=o.ar||t?.artist||A?.artist||'';
-  INF={A,ar,run:0};$('infoAr').value=NOPHOTO.test(ar)?'':ar;$('infoAl').value=A?A.title:'';$('infoAlBox').hidden=!A;
+  INF={A,ar,run:0,as:''};$('infoAr').value=NOPHOTO.test(ar)?'':ar;$('infoAl').value=A?A.title:'';$('infoAlBox').hidden=!A;
   $('infoDlg').showModal();$('infoForm').requestSubmit();
 }
 $('infoClose').onclick=()=>$('infoDlg').close();
@@ -670,7 +678,7 @@ $('infoForm').onsubmit=async e=>{e.preventDefault();if(!INF)return;const id=++IN
   out.replaceChildren(el('p','note busy','Pesquisando…'));
   const [ra,rr]=await Promise.all([INF.A&&al?searchAlbum(ar,al).catch(()=>undefined):null,ar?searchArtist(ar).catch(()=>undefined):null]);
   if(id!==INF.run||!$('infoDlg').open)return;
-  const parts=[];
+  INF.as=rr?.as||'';const parts=[];
   if(INF.A&&al)parts.push(infoPart('Álbum',ra,'capas',u=>COV.url.get(INF.A.key)===u,x=>x.src==='TheAudioDB'?x.thumb:x.img,pickCover));
   if(ar)parts.push(infoPart('Artista',rr,'fotos',u=>{const g=ART.got.get(INF.ar);return!!g&&(g.fan===u||g.thumb===u)},x=>x.img,pickPhoto));
   if(INF.A&&al)parts[0].firstChild.after(relBlock(ar,al));
@@ -678,17 +686,18 @@ $('infoForm').onsubmit=async e=>{e.preventDefault();if(!INF)return;const id=++IN
 };
 function infoPart(h,r,what,isOn,url,choose){
   const s=el('section','info');s.append(el('h3','',h));
-  if(r===undefined){s.append(el('p','err','Não deu para pesquisar agora. Veja se há internet e tente de novo.'));return s}
-  if(!r){s.append(el('p','note','Nada encontrado. Confira o nome acima e pesquise de novo.'));return s}
+  if(r===undefined){s.append(el('p','err','Não deu para pesquisar agora. Veja se há internet e tente de novo.'),own(what,choose));return s}
+  if(!r){s.append(el('p','note','Nada encontrado. Confira o nome acima e pesquise de novo.'),own(what,choose));return s}
   if(r.as)s.append(el('p','note','Encontrado como “'+r.as+'”.'));
   if(r.imgs.length){
     const ul=el('ul','imgs');
     for(const x of r.imgs){const li=el('li'),b=el('button'),i=new Image(),u=url(x);i.alt='';i.loading='lazy';i.referrerPolicy='no-referrer';i.src=x.thumb;
       i.onerror=()=>li.remove();b.append(i,el('small','',x.src));b.setAttribute('aria-pressed',isOn(u));b.setAttribute('aria-label','Usar esta imagem ('+x.src+')');
       b.onclick=async()=>{await choose(x);for(const o of ul.querySelectorAll('button'))o.setAttribute('aria-pressed',o===b)};li.append(b);ul.append(li)}
-    s.append(ul,el('p','note','Toque numa imagem para usar no Nami.'));
+    s.append(ul,el('p','note','Toque numa imagem para usar no Nami.'));s.append(own(what,choose));
     const back=el('button','link',what==='capas'?'Voltar à capa original':'Voltar à foto original');back.onclick=async()=>{await choose(null);for(const o of ul.querySelectorAll('button'))o.setAttribute('aria-pressed',false);toast(what==='capas'?'Capa original de volta':'Foto original de volta')};s.append(back);
   }
+  if(!r.imgs.length)s.append(own(what,choose));
   if(r.facts.length)s.append(el('p','facts',r.facts.join(' · ')));
   if(r.text){const p=el('p','txt',r.text),m=el('button','link','Ler tudo');p.title='Fonte: '+r.textSrc;
     m.onclick=()=>{p.classList.toggle('open');m.textContent=p.classList.contains('open')?'Ler menos':'Ler tudo'};
@@ -769,13 +778,29 @@ async function useRel(A,R,x,m,tags,cov,btn){
   }catch(e){console.warn(e);if(e instanceof LoginNeeded)fail(e);else if(e.status===403){LS.del('rw');$('infoDlg').close();openEdit({A})}else toast('Não deu: '+e.message)}
   finally{btn.disabled=false;btn.textContent='Usar esta edição'}
 }
+// Imagem sua: um arquivo do aparelho ou o endereço de uma imagem da internet (por exemplo, copiado do Google Imagens).
+function own(what,choose){
+  const d=el('div','own'),f=document.createElement('input'),pick=el('button','link',what==='capas'?'Usar uma imagem do aparelho':'Usar uma foto do aparelho'),
+    paste=el('button','link','Colar o endereço de uma imagem'),row=el('div','row'),u=document.createElement('input'),ok=el('button','','Usar');
+  f.type='file';f.accept='image/*';f.hidden=true;u.type='url';u.placeholder='https://…';u.setAttribute('aria-label','Endereço da imagem');row.hidden=true;row.append(u,ok);
+  pick.onclick=()=>f.click();
+  f.onchange=async()=>{const b=f.files[0];if(!b)return;const blob=await shrink(b);if(!blob)return toast('Não deu para abrir essa imagem.');await choose({blob})};
+  paste.onclick=()=>{row.hidden=false;u.focus()};
+  ok.onclick=async()=>{const v=u.value.trim();if(!/^https:\/\/\S+$/i.test(v))return toast('Cole um endereço que comece com https://');
+    const i=new Image();i.referrerPolicy='no-referrer';i.onload=()=>choose({img:v,thumb:v,src:'endereço'});i.onerror=()=>toast('Esse endereço não abriu uma imagem.');i.src=v};
+  d.append(el('div','links'),f,row);d.firstChild.append(pick,paste);return d}
 // Troca a capa/foto em todo lugar que aparece agora.
 function repaint(){$('artHead').dataset.k='';const t=now(),A=t&&S.albums.get(t.ak);if(A){$('miniCov').replaceChildren(cover(A,'sm'));$('bigCov').replaceChildren(cover(A,'big'))}render()}
 async function pickCover(x){const A=INF.A;
-  if(x){const u=x.src==='TheAudioDB'?x.thumb:x.img;await DB.set('pick:'+A.key,{img:u}).catch(()=>{});COV.web.add(u);COV.url.set(A.key,u);COV.blob.delete(A.key);toast('Capa trocada')}
+  if(x?.blob){await DB.set('pick:'+A.key,{blob:x.blob}).catch(()=>{});COV.blob.set(A.key,x.blob);COV.url.set(A.key,URL.createObjectURL(x.blob));toast('Capa trocada')}
+  else if(x){const u=x.src==='TheAudioDB'?x.thumb:x.img;await DB.set('pick:'+A.key,{img:u}).catch(()=>{});COV.web.add(u);COV.url.set(A.key,u);COV.blob.delete(A.key);toast('Capa trocada')}
   else{await DB.set('pick:'+A.key,null).catch(()=>{});COV.url.delete(A.key)}
   repaint()}
-async function pickPhoto(x){const n=INF.ar,R=S.artists.get(n),key='art:'+norm(n);
-  if(x){const g={thumb:x.thumb,fan:x.img,src:x.src,file:R?.file??null};await DB.set(key,g).catch(()=>{});ART.got.set(n,g);toast('Foto trocada')}
-  else{await DB.set(key,{}).catch(()=>{});ART.got.delete(n)}
-  repaint()}
+// A foto escolhida vale para todos os nomes do artista na janela: o digitado, o do álbum e o oficial ("Ara Ketu").
+async function pickPhoto(x){
+  const names=[...new Set([INF.ar,INF.A?.artist,INF.as].filter(Boolean))];
+  for(const n of names){const R=S.artists.get(n),key='art:'+norm(n);
+    if(x){const g=x.blob?{blob:x.blob,file:R?.file??null,pick:1}:{thumb:x.thumb,fan:x.img,src:x.src,file:R?.file??null,pick:1};await DB.set(key,g).catch(()=>{});
+      if(x.blob){const o=URL.createObjectURL(x.blob);ART.got.set(n,{thumb:o,fan:o})}else ART.got.set(n,g)}
+    else{await DB.set(key,{}).catch(()=>{});ART.got.delete(n)}}
+  if(x)toast('Foto trocada');repaint()}

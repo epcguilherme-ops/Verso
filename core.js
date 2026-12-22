@@ -147,7 +147,7 @@ async function wikiPhoto(name){
   return null;
 }
 const NOPHOTO=/^(v[aá]rios|various|artista desconhecido|unknown|diversos)/i;
-async function artistPhoto(name){if(NOPHOTO.test(name))return null;return await audioDb(name)||await wikiPhoto(name)}
+async function artistPhoto(name){if(NOPHOTO.test(name))return null;return await audioDb(name)||await wikiPhoto(name)||await wikidataPhoto(name,true).catch(()=>null)}
 
 /* ---------- capa e ano do álbum ---------- */
 // Primeiro o TheAudioDB; se não achar, o MusicBrainz com as capas do Cover Art Archive (1 consulta por segundo).
@@ -246,18 +246,31 @@ async function searchAlbum(artist,album){
 async function searchArtist(name){
   if(!name||NOPHOTO.test(name))return null;
   const M=await mbArtist(name).catch(e=>{console.warn(e);return null}),nm=M?.name||name;
-  const [a,w]=await Promise.all([
+  const [a,wd,w]=await Promise.all([
     adbArtist(name).then(x=>x||(nm!==name?adbArtist(nm):null)).catch(e=>{console.warn(e);return null}),
+    M?wikidataPhoto(nm).catch(e=>{console.warn(e);return null}):null,
     wikiPage(nm,j=>(inName(j.title,nm)||inName(j.title,name))&&MUSICAL.test((j.description||'')+' '+(j.extract||'').slice(0,200))).catch(e=>{console.warn(e);return null})]);
   const imgs=[];
   for(const k of ['strArtistThumb','strArtistFanart','strArtistFanart2','strArtistFanart3','strArtistFanart4','strArtistWideThumb'])
     if(a?.[k])imgs.push({img:a[k],thumb:a[k]+'/medium',src:'TheAudioDB'});
   if(w?.img)imgs.push({img:w.img,thumb:w.thumb||w.img,src:'Wikipédia'});
+  if(wd&&!imgs.some(x=>x.src==='Wikipédia'))imgs.push({img:wd.fan,thumb:wd.thumb,src:'Wikidata'});
   const born=a?.intFormedYear||a?.intBornYear,text=ptEn(a,'strBiography');
   const facts=[a?.strCountry||M?.country,born&&born!=='0'?(a.intFormedYear?'desde ':'nasceu em ')+born:M?.begin&&(M.group?'desde ':'nasceu em ')+M.begin,a?.strGenre,a?.strStyle,...(a?[]:M?.tags||[])].filter(Boolean);
   const out={imgs,facts:[...new Set(facts)],text:text||w?.text||'',textSrc:text?'TheAudioDB':w?.text?'Wikipédia':'',logo:a?.strArtistLogo||'',as:M&&nm!==name?nm:'',
     links:[w?.url&&{t:'Wikipédia',u:w.url},M&&{t:'MusicBrainz',u:'https://musicbrainz.org/artist/'+M.id},a?.strWebsite&&{t:'Site oficial',u:/^https?:/.test(a.strWebsite)?a.strWebsite:'https://'+a.strWebsite}].filter(Boolean)};
   return imgs.length||out.text||out.facts.length?out:null;
+}
+
+// Foto do Wikidata (a mesma base da Wikipédia), achada pelo link que o MusicBrainz guarda do artista.
+async function wikidataPhoto(name,bg){
+  const M=await mbArtist(name);if(!M)return null;
+  const j=await mbGet('artist/'+M.id+'?'+new URLSearchParams({inc:'url-rels',fmt:'json'}),bg);
+  const q=(j.relations||[]).map(x=>x.url?.resource||'').map(u=>u.match(/wikidata\.org\/wiki\/(Q\d+)/)?.[1]).find(Boolean);if(!q)return null;
+  const r=await fetch('https://www.wikidata.org/w/api.php?'+new URLSearchParams({action:'wbgetclaims',entity:q,property:'P18',format:'json',origin:'*'}),{headers:WIKI_UA});
+  if(!r.ok)return null;const f=(await r.json())?.claims?.P18?.[0]?.mainsnak?.datavalue?.value;if(!f)return null;
+  const u='https://commons.wikimedia.org/wiki/Special:FilePath/'+encodeURIComponent(f.replace(/ /g,'_'));
+  return{thumb:u+'?width=400',fan:u+'?width=1600',src:'Wikidata'};
 }
 
 /* ---------- edições do disco (como "Procurar informações do álbum" do Media Player) ---------- */
