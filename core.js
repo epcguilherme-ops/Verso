@@ -90,14 +90,16 @@ async function thumbUrl(id){
 // Foto do artista salva na pasta dele (artist.jpg, como no Kodi e no Plex): tem prioridade sobre a da internet.
 const artistFile=kids=>kids.find(k=>k.file&&/^(artist|artista|fanart)\.(jpe?g|png|webp)$/i.test(k.name))?.id||null;
 // O andamento fica guardado no aparelho ('scan'): se o app fechar ou a internet cair no meio, a próxima leitura continua de onde parou.
+const savedScan=async id=>{const cp=await DB.get('scan').catch(()=>null);return cp&&cp.root===id&&Date.now()-cp.at<3*864e5?cp:null};
 async function scan(root,onProgress,{fresh,first,onList}={}){ // fresh: relê das MP3 até o que já estava guardado; onList: a lista ficou pronta, faltam só tags
-  let cp=await DB.get('scan').catch(()=>null);if(cp?.root!==root.id||Date.now()-cp.at>3*864e5)cp=null;
+  const cp=await savedScan(root.id);
   const {at,tracks,arts,q,need,keep}=cp||{at:Date.now(),tracks:[],arts:[],q:[{id:root.id,path:root.name}],need:[],keep:{}};
   first=cp?cp.first:!!first;fresh=cp?cp.fresh:!!fresh;scan.arts=arts;
   const ed=fresh?{}:await DB.get('edits').catch(()=>null)||{},busy=new Set();let err=null,saved=Date.now();
   // O que está em andamento volta para a fila; o endereço de download vence em 1 hora e não é guardado.
   const save=()=>{saved=Date.now();const wip=[...busy],dirs=wip.filter(x=>!Array.isArray(x)),tags=wip.filter(Array.isArray);
     return DB.set('scan',{root:root.id,at,first,fresh,tracks,arts,keep,q:[...dirs,...q],need:[...tags,...need].map(([t,k])=>[t,{id:k.id,name:k.name,size:k.size,audio:k.audio}])}).catch(()=>{})};
+  if(!cp)await save();
   const tick=()=>{if(Date.now()-saved>1e4)save()};
   await Promise.all([0,1,2,3].map(async()=>{
     while(!err&&(q.length||busy.size)){
@@ -114,10 +116,12 @@ async function scan(root,onProgress,{fresh,first,onList}={}){ // fresh: relê da
   const c=new Intl.Collator('pt-BR',{sensitivity:'base',numeric:true}),sort=()=>tracks.sort((a,b)=>c.compare(a.title,b.title)||c.compare(a.artist,b.artist));
   if(need.length){await save();await onList?.(sort())}
   // O OneDrive não relê as tags quando o arquivo é regravado, e às vezes nem as lê: nesses casos lê direto da MP3.
-  const total=need.length;let n=0;await Promise.all([0,1,2,3].map(async()=>{for(let j;!err&&(j=need.shift());){
-    busy.add(j);onProgress(tracks.length,++n,total);
+  const total=need.length,again=new Set();let n=0;await Promise.all([0,1,2,3].map(async()=>{for(let j;!err&&(j=need.shift());){
+    busy.add(j);n=Math.max(n,total-need.length);onProgress(tracks.length,n,total);
     try{const [t,k]=j,v=await fileTags(k);if(v){Object.assign(t,v);keep[k.id]={tag:t.tag,v}}}
-    catch(e){if(e instanceof LoginNeeded||(e instanceof TypeError&&!navigator.onLine)){err??=e;need.unshift(j)}else console.warn(e)}
+    catch(e){// Falha de rede: se o OneDrive responde, o problema foi só neste arquivo (tenta mais uma vez e segue); senão para, e continua depois.
+      const net=e instanceof TypeError?await graph('/me/drive/root?$select=id').then(()=>null,x=>x):null;
+      if(e instanceof LoginNeeded||net){err??=net||e;need.unshift(j)}else if(e instanceof TypeError&&!again.has(j)){again.add(j);need.unshift(j)}else console.warn(e)}
     busy.delete(j);tick()}}));
   if(err){await save();throw err}
   // Músicas editadas no Nami durante a leitura: vale a edição, não o que tinha sido lido antes dela.

@@ -75,5 +75,5 @@ Sem tags na MP3, o app usa o nome do arquivo no formato `Artista - Título.mp3`.
 ## Problemas comuns
 
 - **redirect_uri inválida:** o endereço registrado tem que ser idêntico ao mostrado no app, e do tipo SPA (não "Web").
-- **Músicas novas não aparecem:** menu ⋯ > Atualizar índice. O app guarda a lista de músicas no aparelho e só relê o OneDrive quando você pede; se a leitura parar no meio, a próxima continua de onde parou.
+- **Músicas novas não aparecem:** menu ⋯ > Atualizar índice. O app guarda a lista de músicas no aparelho e só relê o OneDrive quando você pede; a tela fica acesa durante a leitura e, se ela parar no meio, continua de onde parou quando você volta ao app (em até 3 dias).
 - **Pede login de novo:** a Microsoft limita o login de apps web a 24 horas. O app renova ao abrir; às vezes basta tocar na sua conta.
