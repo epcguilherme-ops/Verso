@@ -284,6 +284,7 @@ dialog::backdrop{background:#191b2166}dialog>button{width:100%;margin-top:10px}d
 .info a,#infoWeb a{color:var(--prit)}#infoWeb{margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}#infoWeb span{color:var(--dim)}
 #infoOut .busy{margin-top:16px}
 #nowSrch .ms{font-size:20px}
+.own .row{margin-top:8px}.own input[type=url]{flex:1;min-width:0}
 #edDlg input.sug{color:var(--pri);border-color:var(--pri)}
 .rel{margin:4px 0 18px;padding:14px;border-radius:16px;background:var(--low)}.rels button{background:var(--card)}.rel h4{font:700 16px var(--head);margin:0 0 4px}
 .relGo{display:inline-flex;align-items:center;gap:6px;margin-top:10px;width:100%;justify-content:center}
