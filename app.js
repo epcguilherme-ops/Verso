@@ -33,10 +33,9 @@ async function boot(){
   if(!fresh&&loginAge()>12*36e5&&navigator.onLine&&Date.now()-LS.get('auto',0)>6e4){LS.set('auto',Date.now());return login()}
   const root=LS.get('root');if(!root)return pick();
   S.tracks=(await DB.get('tracks').catch(()=>null))||[];S.arts=(await DB.get('arts').catch(()=>null))||[];index();show('library');render();loadYears();
-  // O índice guardado basta: só lê o OneDrive sozinho se ainda não há índice (ou se a primeira leitura parou no meio).
-  // Atualizar é sempre um pedido da pessoa; a exceção é continuar o pedido que precisou refazer o login.
-  const back=fresh&&Date.now()-LS.get('upd',0)<3e5;LS.del('upd');
-  if(!S.tracks.length||back||(await DB.get('scan').catch(()=>null))?.first)rescan();
+  // O índice guardado basta: só lê o OneDrive sozinho se ainda não há índice, ou para terminar uma leitura que parou no meio.
+  // Começar uma atualização é sempre um pedido da pessoa.
+  if(!S.tracks.length)rescan();else resumeScan();
 }
 $('setupForm').onsubmit=e=>{e.preventDefault();const v=$('clientId').value.trim();
   if(!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v)){$('setupErr').textContent='Cole o ID completo, no formato 00000000-0000-0000-0000-000000000000.';return}
@@ -55,20 +54,31 @@ async function pick(trail=[{id:'root',name:'OneDrive'}]){
 }
 let scanning=false;
 const scanMsg=m=>{$('scanS').textContent=m;$('scanS').hidden=!m};
+// Leitura interrompida (tela apagada, app fechado, internet): continua sozinha de onde parou, sem nunca começar uma nova.
+// Um erro do próprio OneDrive não é repetido sozinho (LS 'idxErr'): espera a pessoa tocar em Atualizar índice.
+let netTries=0;
+async function resumeScan(){
+  if(scanning||document.hidden||!navigator.onLine||!LS.get('tok')||LS.get('idxErr'))return;
+  const cp=await savedScan(LS.get('root')?.id);if(cp)rescan();
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){netTries=0;resumeScan()}});
+addEventListener('online',()=>{netTries=0;resumeScan()});
 async function rescan(){ // atualiza o índice; enquanto isso, as listas e a pesquisa seguem usando o índice guardado
   if(scanning)return;scanning=true;
   const root=LS.get('root'),first=!S.tracks.length,same=()=>LS.get('root')?.id===root.id,verb=first?'Criando o índice':'Atualizando o índice';
   const use=async l=>{if(!same())return;S.tracks=l;S.arts=scan.arts||[];index();await DB.set('tracks',l);await DB.set('arts',S.arts);render()};
-  scanMsg(verb+'…');
+  LS.del('idxErr');scanMsg(verb+'…');wake();
   try{
-    const l=await scan(root,(n,m,total)=>{if(same())scanMsg(m?`${verb}… lendo as informações de ${m} de ${total} músicas`:`${verb}…${n?' '+n2(n,'música','músicas'):''}`)},
+    const l=await scan(root,(n,m,total)=>{netTries=0;if(same())scanMsg(m?`${verb}… lendo as informações de ${m} de ${total} músicas`:`${verb}…${n?' '+n2(n,'música','músicas'):''}`)},
       {fresh:LS.get('scanv')!==2,first,onList:first?use:null}); // scanv 2: relê as tags que o OneDrive não leu
     if(same()){COV.url.clear();COV.blob.clear();COV.stop=false;ART.got.clear();await use(l);await DB.set('scan',null);LS.set('scanv',2);LS.set('idx',Date.now());loadYears();
       navigator.storage?.persist?.().catch(()=>{}); // pede ao navegador para não apagar o índice quando faltar espaço
       toast('Índice atualizado: '+n2(l.length,'música','músicas'))}
-  }catch(e){if(e instanceof LoginNeeded){LS.set('upd',Date.now());fail(e)}
-    else{console.warn(e);toast((e instanceof TypeError?'Sem conexão':e.message)+'. A leitura parou no meio: toque em ⋯ > Atualizar índice para continuar.')}}
-  finally{scanning=false;scanMsg('');render()}
+  }catch(e){if(e instanceof LoginNeeded)fail(e); // depois do login o app reabre e continua
+    else if(e instanceof TypeError){console.warn(e); // ao acender a tela, os pedidos que estavam no ar falham: tenta de novo em seguida
+      if(++netTries<=3)setTimeout(resumeScan,3e3);else toast('Sem conexão. A atualização do índice continua quando você voltar ao app.')}
+    else{console.warn(e);LS.set('idxErr',1);toast(e.message+'. A leitura parou no meio: toque em ⋯ > Atualizar índice para continuar.')}}
+  finally{scanning=false;scanMsg('');sleepOk();render()}
   if(!same()&&LS.get('root'))rescan(); // trocou de pasta durante a leitura
 }
 
@@ -219,7 +229,7 @@ $('menuBtn').onclick=()=>{const d=LS.get('idx');
   $('idxS').textContent=scanning?'Atualizando agora…':d?'Última atualização: '+new Date(d).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}):'Procura músicas novas ou alteradas no OneDrive';$('menu').showModal()};
 $('menu').onclick=async e=>{const a=e.target.closest('[data-act]')?.dataset.act;if(!a)return;$('menu').close();
   if(a==='rescan')rescan();if(a==='folder')pick();
-  if(a==='logout'){audio.pause();const c=LS.get('client');for(const k of ['tok','root','shuffle','repeat','auto','hist','plays','idx','upd'])LS.del(k);await DB.clear().catch(()=>{});LS.set('client',c);location.reload()}};
+  if(a==='logout'){audio.pause();const c=LS.get('client');for(const k of ['tok','root','shuffle','repeat','auto','hist','plays','idx','idxErr'])LS.del(k);await DB.clear().catch(()=>{});LS.set('client',c);location.reload()}};
 
 /* ---------- início ---------- */
 // Página de entrada: continuar de onde parou, tocados há pouco, artistas, novidades e sugestões do dia.
@@ -492,10 +502,14 @@ function info(t=now()){if(!t)return;const A=S.albums.get(t.ak),ar=t.artist||A?.a
 function stop(){S.loadId++;audio.pause();audio.removeAttribute('src');audio.load();S.queue=[];S.order=[];S.pos=-1;dropNext();
   $('miniBar').hidden=true;document.title='Nami';if('mediaSession'in navigator){navigator.mediaSession.metadata=null;navigator.mediaSession.playbackState='none'}render()}
 function openNow(){if($('now').hidden){$('now').hidden=false;document.body.style.overflow='hidden';history.pushState({now:1},'');S.cur=-1;sync();wake()}}
-function closeNow(){$('now').hidden=true;document.body.style.overflow='';lock?.release();lock=null}
+function closeNow(){$('now').hidden=true;document.body.style.overflow='';sleepOk()}
 $('mini').onclick=openNow;$('closeNow').onclick=()=>history.back();
 // Mantém a tela acesa só enquanto a letra está aberta.
-let lock=null;async function wake(){try{if(!$('now').hidden&&!document.hidden&&(!lock||lock.released))lock=await navigator.wakeLock.request('screen')}catch{}}
+// A tela fica acesa com o Tocando agora aberto ou enquanto o índice é lido.
+let lock=null,locking=false;const awake=()=>(scanning||!$('now').hidden)&&!document.hidden;
+async function wake(){if(locking||!awake()||(lock&&!lock.released))return;locking=true;
+  try{lock=await navigator.wakeLock.request('screen')}catch{}finally{locking=false;sleepOk()}}
+function sleepOk(){if(!awake()){lock?.release().catch(()=>{});lock=null}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(S.resume&&audio.paused&&now()){S.resume=false;audio.play().catch(()=>{})}wake();S.cur=-1;sync()}});
 
 /* ---------- letra na tela ---------- */
