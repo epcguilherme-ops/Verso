@@ -680,6 +680,7 @@ function infoPart(h,r,what,isOn,url,choose){
   const s=el('section','info');s.append(el('h3','',h));
   if(r===undefined){s.append(el('p','err','Não deu para pesquisar agora. Veja se há internet e tente de novo.'));return s}
   if(!r){s.append(el('p','note','Nada encontrado. Confira o nome acima e pesquise de novo.'));return s}
+  if(r.as)s.append(el('p','note','Encontrado como “'+r.as+'”.'));
   if(r.imgs.length){
     const ul=el('ul','imgs');
     for(const x of r.imgs){const li=el('li'),b=el('button'),i=new Image(),u=url(x);i.alt='';i.loading='lazy';i.referrerPolicy='no-referrer';i.src=x.thumb;
@@ -702,10 +703,11 @@ function relBlock(ar,al){
   go.onclick=()=>relList(box,ar,al);return box}
 async function relList(box,ar,al){
   const A=INF.A,id=INF.run;box.replaceChildren(el('h4','','Edições do disco'),el('p','note busy','Procurando as edições…'));
-  let l;try{l=await mbReleases(ar,al)}catch(e){console.warn(e);l=null}
-  if(id!==INF.run)return;const n=A.tracks.length;
-  if(!l){box.lastChild.replaceWith(el('p','err','Não deu para procurar agora. Tente de novo daqui a pouco.'));return}
-  if(!l.length){box.lastChild.replaceWith(el('p','note','Nenhuma edição encontrada. Confira o nome do artista e do álbum acima.'));return}
+  let R;try{R=await mbReleases(ar,al)}catch(e){console.warn(e);R=null}
+  if(id!==INF.run)return;const n=A.tracks.length,l0=R?.list;
+  if(!R){box.lastChild.replaceWith(el('p','err','O MusicBrainz está ocupado agora. Tente de novo daqui a um minuto.'));return}
+  if(!l0.length){box.lastChild.replaceWith(el('p','note','Nenhuma edição encontrada. Confira o nome do artista e do álbum acima.'));return}
+  let l=l0;
   l=l.map((x,i)=>({x,i})).sort((a,b)=>(a.x.tracks!==n)-(b.x.tracks!==n)||a.i-b.i).map(o=>o.x);
   const ul=el('ul','rels');
   for(const x of l){const li=el('li'),b=el('button'),c=el('span','rc'),i=new Image(),t=el('span','rt');
@@ -714,7 +716,8 @@ async function relList(box,ar,al){
       el('small','',[x.format,n2(x.tracks,'faixa','faixas'),x.discs>1&&x.discs+' discos',x.type==='Compilation'&&'coletânea',x.status&&x.status!=='Official'&&'não oficial'].filter(Boolean).join(' · ')));
     if(x.tracks===n)t.append(el('em','','Mesmo número de músicas que o seu'));
     b.append(c,t);b.onclick=()=>relShow(box,ar,al,x);li.append(b);ul.append(li)}
-  box.lastChild.replaceWith(el('p','note',`Você tem ${n2(n,'música','músicas')} neste álbum. Toque na edição certa para comparar as faixas.`),ul);
+  const why=[R.as&&`Artista encontrado como “${R.as}”.`,R.all&&`Nenhuma edição chamada “${al}”: estas são todas as do artista.`].filter(Boolean).join(' ');
+  box.lastChild.replaceWith(...why?[el('p','note',why)]:[],el('p','note',`Você tem ${n2(n,'música','músicas')} neste álbum. Toque na edição certa para comparar as faixas.`),ul);
 }
 // Liga cada música sua a uma faixa da edição: pelo nome, depois pela duração e pelo número.
 function matchRel(loc,rt){
