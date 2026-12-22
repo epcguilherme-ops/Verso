@@ -34,7 +34,7 @@ Os nomes dos menus podem mudar um pouco.
 
 O app abre na aba **Artistas**, em ordem alfabética, cada um com uma foto de divulgação. Tocar no artista abre uma página com a foto grande e os álbuns dele.
 A foto vem do TheAudioDB (fotos enviadas pela comunidade) ou, se não houver, da Wikipédia. Na primeira vez as fotos aparecem aos poucos; depois ficam guardadas no aparelho.
-Para usar uma foto sua, salve `artist.jpg` na pasta do artista (por exemplo `Músicas/Legião Urbana/artist.jpg`) e use ⋯ > Atualizar biblioteca.
+Para usar uma foto sua, salve `artist.jpg` na pasta do artista (por exemplo `Músicas/Legião Urbana/artist.jpg`) e use ⋯ > Atualizar índice.
 Os artistas seguem a tag artista do álbum, então participações especiais não viram artistas separados.
 
 ## Pesquisar nas listas
@@ -75,5 +75,5 @@ Sem tags na MP3, o app usa o nome do arquivo no formato `Artista - Título.mp3`.
 ## Problemas comuns
 
 - **redirect_uri inválida:** o endereço registrado tem que ser idêntico ao mostrado no app, e do tipo SPA (não "Web").
-- **Músicas novas não aparecem:** menu ⋯ > Atualizar biblioteca.
+- **Músicas novas não aparecem:** menu ⋯ > Atualizar índice. O app guarda a lista de músicas no aparelho e só relê o OneDrive quando você pede; se a leitura parar no meio, a próxima continua de onde parou.
 - **Pede login de novo:** a Microsoft limita o login de apps web a 24 horas. O app renova ao abrir; às vezes basta tocar na sua conta.

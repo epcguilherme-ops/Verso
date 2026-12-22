@@ -33,8 +33,10 @@ async function boot(){
   if(!fresh&&loginAge()>12*36e5&&navigator.onLine&&Date.now()-LS.get('auto',0)>6e4){LS.set('auto',Date.now());return login()}
   const root=LS.get('root');if(!root)return pick();
   S.tracks=(await DB.get('tracks').catch(()=>null))||[];S.arts=(await DB.get('arts').catch(()=>null))||[];index();show('library');render();loadYears();
-  // Bibliotecas lidas antes da estante não têm capa nem artista do álbum: lê de novo uma vez.
-  if(!S.tracks.length||!('img' in S.tracks[0])||LS.get('scanv')!==2)rescan(LS.get('scanv')!==2); // 2: relê as tags que o OneDrive não leu
+  // O índice guardado basta: só lê o OneDrive sozinho se ainda não há índice (ou se a primeira leitura parou no meio).
+  // Atualizar é sempre um pedido da pessoa; a exceção é continuar o pedido que precisou refazer o login.
+  const back=fresh&&Date.now()-LS.get('upd',0)<3e5;LS.del('upd');
+  if(!S.tracks.length||back||(await DB.get('scan').catch(()=>null))?.first)rescan();
 }
 $('setupForm').onsubmit=e=>{e.preventDefault();const v=$('clientId').value.trim();
   if(!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v)){$('setupErr').textContent='Cole o ID completo, no formato 00000000-0000-0000-0000-000000000000.';return}
@@ -48,14 +50,26 @@ async function pick(trail=[{id:'root',name:'OneDrive'}]){
     if(trail.length>1)ul.append(row('← Voltar','Pasta anterior',()=>pick(trail.slice(0,-1))));
     for(const x of f)ul.append(row(x.name,x.folder.childCount+' itens',()=>pick([...trail,{id:x.id,name:x.name}])));
     $('useFolder').disabled=false;
-    $('useFolder').onclick=()=>{LS.set('root',trail.at(-1));S.tracks=[];index();S.stack=[];show('library');render();rescan()};
+    $('useFolder').onclick=async()=>{LS.set('root',trail.at(-1));LS.del('idx');for(const k of ['tracks','arts','scan'])await DB.set(k,null).catch(()=>{});S.tracks=[];S.arts=[];index();S.stack=[];show('library');render();rescan()};
   }catch(e){fail(e);if(!(e instanceof LoginNeeded))ul.append(row('Tentar de novo','Não foi possível abrir a pasta',()=>pick(trail)))}
 }
 let scanning=false;
-async function rescan(fresh){
-  if(scanning)return;scanning=true;$('count').textContent='Lendo a pasta…';
-  try{const l=await scan(LS.get('root'),(n,m)=>{$('count').textContent=m?`Lendo as informações das músicas… ${m}`:`Lendo a pasta… ${n} músicas`},fresh);S.tracks=l;S.arts=scan.arts||[];index();COV.url.clear();COV.blob.clear();COV.stop=false;ART.got.clear();await DB.set('tracks',l);await DB.set('arts',S.arts);LS.set('scanv',2);loadYears()}
-  catch(e){fail(e)}finally{scanning=false;render()}
+const scanMsg=m=>{$('scanS').textContent=m;$('scanS').hidden=!m};
+async function rescan(){ // atualiza o índice; enquanto isso, as listas e a pesquisa seguem usando o índice guardado
+  if(scanning)return;scanning=true;
+  const root=LS.get('root'),first=!S.tracks.length,same=()=>LS.get('root')?.id===root.id,verb=first?'Criando o índice':'Atualizando o índice';
+  const use=async l=>{if(!same())return;S.tracks=l;S.arts=scan.arts||[];index();await DB.set('tracks',l);await DB.set('arts',S.arts);render()};
+  scanMsg(verb+'…');
+  try{
+    const l=await scan(root,(n,m,total)=>{if(same())scanMsg(m?`${verb}… lendo as informações de ${m} de ${total} músicas`:`${verb}…${n?' '+n2(n,'música','músicas'):''}`)},
+      {fresh:LS.get('scanv')!==2,first,onList:first?use:null}); // scanv 2: relê as tags que o OneDrive não leu
+    if(same()){COV.url.clear();COV.blob.clear();COV.stop=false;ART.got.clear();await use(l);await DB.set('scan',null);LS.set('scanv',2);LS.set('idx',Date.now());loadYears();
+      navigator.storage?.persist?.().catch(()=>{}); // pede ao navegador para não apagar o índice quando faltar espaço
+      toast('Índice atualizado: '+n2(l.length,'música','músicas'))}
+  }catch(e){if(e instanceof LoginNeeded){LS.set('upd',Date.now());fail(e)}
+    else{console.warn(e);toast((e instanceof TypeError?'Sem conexão':e.message)+'. A leitura parou no meio: toque em ⋯ > Atualizar índice para continuar.')}}
+  finally{scanning=false;scanMsg('');render()}
+  if(!same()&&LS.get('root'))rescan(); // trocou de pasta durante a leitura
 }
 
 /* ---------- biblioteca ---------- */
@@ -129,7 +143,7 @@ function render(){
   $('artHead').hidden=v?.t!=='artist';if(v?.t==='artist')artHead(v.k);
   if(v?.t==='decade')$('groupName').textContent=decade(v.k);
   const atHome=!v&&S.tab==='home';$('home').hidden=!atHome;$('items').hidden=atHome;
-  if(atHome){$('bar').hidden=!scanning;$('more').hidden=true;$('sort').hidden=true;$('shuffleAll').hidden=true;S.vis=S.tracks;return home(q)}
+  if(atHome){$('bar').hidden=true;$('more').hidden=true;$('sort').hidden=true;$('shuffleAll').hidden=true;S.vis=S.tracks;return home(q)}
   if(v?.t==='album'){
     const A=S.albums.get(v.k);if(!A){S.stack.pop();return render()}
     head(A);tracks=A.tracks.filter(songHit);
@@ -161,7 +175,7 @@ function render(){
   ul.replaceChildren(...rows.slice(0,S.limit).map(f=>f()));$('more').hidden=rows.length<=S.limit;
   $('sort').hidden=!(shelf&&!v&&S.tab==='albums');$('sort').value=S.sort;
   const one={músicas:'música','álbuns':'álbum',artistas:'artista',pastas:'pasta'}[what];
-  if(!scanning)$('count').textContent=rows.length?n2(rows.length,one,what):S.tracks.length?'Nada encontrado':'Nenhuma música nesta pasta';
+  $('count').textContent=rows.length?n2(rows.length,one,what):S.tracks.length?'Nada encontrado':scanning?'':'Nenhuma música nesta pasta';
   $('shuffleAll').hidden=!tracks.length;
 }
 function head(A){
@@ -201,10 +215,11 @@ function tema(t){t=['coral','escuro'].includes(t)?t:'prata';if(t==='prata')delet
   document.querySelector('meta[name=theme-color]').content={coral:'#f8f9ff',escuro:'#111319'}[t]||'#eceef2'}
 $('temas').onclick=e=>{const t=e.target.closest('[data-tema]')?.dataset.tema;if(!t)return;LS.set('tema',t);tema(t)};
 tema(LS.get('tema'));
-$('menuBtn').onclick=()=>$('menu').showModal();
-$('menu').onclick=async e=>{const a=e.target.dataset.act;if(!a)return;$('menu').close();
+$('menuBtn').onclick=()=>{const d=LS.get('idx');
+  $('idxS').textContent=scanning?'Atualizando agora…':d?'Última atualização: '+new Date(d).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}):'Procura músicas novas ou alteradas no OneDrive';$('menu').showModal()};
+$('menu').onclick=async e=>{const a=e.target.closest('[data-act]')?.dataset.act;if(!a)return;$('menu').close();
   if(a==='rescan')rescan();if(a==='folder')pick();
-  if(a==='logout'){audio.pause();const c=LS.get('client');for(const k of ['tok','root','shuffle','repeat','auto','hist','plays'])LS.del(k);await DB.clear().catch(()=>{});LS.set('client',c);location.reload()}};
+  if(a==='logout'){audio.pause();const c=LS.get('client');for(const k of ['tok','root','shuffle','repeat','auto','hist','plays','idx','upd'])LS.del(k);await DB.clear().catch(()=>{});LS.set('client',c);location.reload()}};
 
 /* ---------- início ---------- */
 // Página de entrada: continuar de onde parou, tocados há pouco, artistas, novidades e sugestões do dia.
@@ -603,7 +618,7 @@ function editErr(e){
 }
 async function remember(t,j){ // guarda o que foi gravado até o OneDrive reler as tags do arquivo
   const ed=await DB.get('edits').catch(()=>null)||{};t.tag=j?.cTag||t.tag;
-  ed[t.id]={tag:t.tag,v:{title:t.title,artist:t.fa?'':t.artist,aa:t.aa,album:t.album,year:t.year,track:t.track,disc:t.disc}};await DB.set('edits',ed).catch(()=>{});
+  ed[t.id]={at:Date.now(),tag:t.tag,v:{title:t.title,artist:t.fa?'':t.artist,aa:t.aa,album:t.album,year:t.year,track:t.track,disc:t.disc}};await DB.set('edits',ed).catch(()=>{});
 }
 async function saveTags(t,vals){
   const j=await retag(t.id,vals);

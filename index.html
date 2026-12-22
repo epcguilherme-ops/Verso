@@ -10,8 +10,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css?v=33">
-<script src="tema.js?v=33"></script>
+<link rel="stylesheet" href="app.css?v=34">
+<script src="tema.js?v=34"></script>
 </head>
 <body>
 <main id="setup" class="page" hidden>
@@ -56,6 +56,7 @@
   </header>
   <label id="sbox"><span class="ms" aria-hidden="true">search</span>
     <input id="search" type="search" enterkeyhint="search" autocomplete="off" placeholder="Buscar música, artista ou álbum" aria-label="Buscar"></label>
+  <p id="scanS" role="status" hidden></p>
   <div id="home" hidden></div>
   <div id="groupHead" hidden><button id="groupBack" class="ib" aria-label="Voltar"><span class="ms" aria-hidden="true">arrow_back</span></button><h2 id="groupName"></h2></div>
   <section id="artHead" hidden>
@@ -123,7 +124,7 @@
 
 <dialog id="menu">
   <h2>Opções</h2>
-  <button data-act="rescan">Atualizar biblioteca</button>
+  <button data-act="rescan">Atualizar índice<small id="idxS"></small></button>
   <button data-act="folder">Trocar de pasta</button>
   <button data-act="logout">Sair e apagar dados do aparelho</button>
   <h3>Aparência</h3>
@@ -190,6 +191,6 @@
 
 <div id="toast" role="status"></div>
 <audio id="audio" preload="auto"></audio><audio id="audio2" preload="auto"></audio>
-<script src="core.js?v=33"></script><script src="app.js?v=33"></script>
+<script src="core.js?v=34"></script><script src="app.js?v=34"></script>
 </body>
 </html>
