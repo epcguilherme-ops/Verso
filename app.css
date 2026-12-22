@@ -323,9 +323,8 @@ dialog::backdrop{background:#191b2166}dialog>button{width:100%;margin-top:10px}d
   #top>.logo{display:none}
   #top h1{font-size:36px;line-height:42px;letter-spacing:-.5px}
   #pageS{font-size:14px}
-  #sbox{position:fixed;top:84px;left:24px;width:208px;z-index:5;box-shadow:none;margin:0!important}
-  #tabs{margin-top:56px}
-  #home{padding-top:8px}
+  #sbox{top:16px;box-shadow:0 0 0 16px var(--bg)}
+  #home{padding-top:20px}
   .shelf{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
   .shelf.scroll{margin:0;padding:0 0 6px;grid-auto-columns:200px;scroll-padding:0;gap:16px}
   .circle{grid-auto-columns:176px!important}

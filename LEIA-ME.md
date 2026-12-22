@@ -37,6 +37,10 @@ A foto vem do TheAudioDB (fotos enviadas pela comunidade) ou, se não houver, da
 Para usar uma foto sua, salve `artist.jpg` na pasta do artista (por exemplo `Músicas/Legião Urbana/artist.jpg`) e use ⋯ > Atualizar biblioteca.
 Os artistas seguem a tag artista do álbum, então participações especiais não viram artistas separados.
 
+## Pesquisar nas listas
+
+Artistas, Álbuns, Músicas e Pastas têm um campo de pesquisa no alto, que continua visível ao rolar e filtra só aquela lista. No Início, ele procura em tudo.
+
 ## Estante de álbuns
 
 A aba **Álbuns** mostra as capas. Tocar em uma capa abre o álbum com as faixas em ordem.
