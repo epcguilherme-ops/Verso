@@ -89,28 +89,41 @@ async function thumbUrl(id){
 }
 // Foto do artista salva na pasta dele (artist.jpg, como no Kodi e no Plex): tem prioridade sobre a da internet.
 const artistFile=kids=>kids.find(k=>k.file&&/^(artist|artista|fanart)\.(jpe?g|png|webp)$/i.test(k.name))?.id||null;
-async function scan(root,onProgress,fresh){ // fresh: relê das MP3 até o que já estava guardado
-  const ed=fresh?{}:await DB.get('edits').catch(()=>null)||{},keep={};
-  const tracks=[],arts=[],q=[{id:root.id,path:root.name}],need=[];let busy=0,err=null;scan.arts=arts;
+// O andamento fica guardado no aparelho ('scan'): se o app fechar ou a internet cair no meio, a próxima leitura continua de onde parou.
+async function scan(root,onProgress,{fresh,first,onList}={}){ // fresh: relê das MP3 até o que já estava guardado; onList: a lista ficou pronta, faltam só tags
+  let cp=await DB.get('scan').catch(()=>null);if(cp?.root!==root.id||Date.now()-cp.at>3*864e5)cp=null;
+  const {at,tracks,arts,q,need,keep}=cp||{at:Date.now(),tracks:[],arts:[],q:[{id:root.id,path:root.name}],need:[],keep:{}};
+  first=cp?cp.first:!!first;fresh=cp?cp.fresh:!!fresh;scan.arts=arts;
+  const ed=fresh?{}:await DB.get('edits').catch(()=>null)||{},busy=new Set();let err=null,saved=Date.now();
+  // O que está em andamento volta para a fila; o endereço de download vence em 1 hora e não é guardado.
+  const save=()=>{saved=Date.now();const wip=[...busy],dirs=wip.filter(x=>!Array.isArray(x)),tags=wip.filter(Array.isArray);
+    return DB.set('scan',{root:root.id,at,first,fresh,tracks,arts,keep,q:[...dirs,...q],need:[...tags,...need].map(([t,k])=>[t,{id:k.id,name:k.name,size:k.size,audio:k.audio}])}).catch(()=>{})};
+  const tick=()=>{if(Date.now()-saved>1e4)save()};
   await Promise.all([0,1,2,3].map(async()=>{
-    while(!err&&(q.length||busy)){
+    while(!err&&(q.length||busy.size)){
       const d=q.shift();if(!d){await sleep(40);continue}
-      busy++;
-      try{const kids=await children(d.id),lrc=new Map(),img=coverFile(kids),ai=artistFile(kids);if(ai)arts.push({path:d.path,id:ai});
+      busy.add(d);
+      try{const kids=await children(d.id),lrc=new Map(),img=coverFile(kids),ai=artistFile(kids);busy.delete(d);if(ai)arts.push({path:d.path,id:ai});
         for(const k of kids)if(k.file&&/\.lrc$/i.test(k.name))lrc.set(base(k.name).toLowerCase(),k.id);
         for(const k of kids){if(k.folder)q.push({id:k.id,path:d.path+' / '+k.name});
           else if(k.file&&AUDIO.test(k.name)){const t=toTrack(k,d.path),o=ed[k.id];if(o&&o.tag===t.tag){Object.assign(t,o.v);keep[k.id]=o}else if(changed(k)||noTags(k))need.push([t,k]);t.img=img;t.lrc=lrc.get(base(k.name).toLowerCase())||null;tracks.push(t)}}
-        onProgress(tracks.length);
-      }catch(e){err=e}finally{busy--}
+        onProgress(tracks.length);tick();
+      }catch(e){err??=e;if(busy.delete(d))q.unshift(d)}
     }}));
-  if(err)throw err;
+  if(err){await save();throw err}
+  const c=new Intl.Collator('pt-BR',{sensitivity:'base',numeric:true}),sort=()=>tracks.sort((a,b)=>c.compare(a.title,b.title)||c.compare(a.artist,b.artist));
+  if(need.length){await save();await onList?.(sort())}
   // O OneDrive não relê as tags quando o arquivo é regravado, e às vezes nem as lê: nesses casos lê direto da MP3.
-  let n=0;await Promise.all([0,1,2,3].map(async()=>{for(let j;(j=need.shift());){
-    onProgress(tracks.length,++n);
-    try{const [t,k]=j,v=await fileTags(k);if(v){Object.assign(t,v);keep[k.id]={tag:t.tag,v}}}catch(e){if(e instanceof LoginNeeded)throw e;console.warn(e)}}}));
+  const total=need.length;let n=0;await Promise.all([0,1,2,3].map(async()=>{for(let j;!err&&(j=need.shift());){
+    busy.add(j);onProgress(tracks.length,++n,total);
+    try{const [t,k]=j,v=await fileTags(k);if(v){Object.assign(t,v);keep[k.id]={tag:t.tag,v}}}
+    catch(e){if(e instanceof LoginNeeded||(e instanceof TypeError&&!navigator.onLine)){err??=e;need.unshift(j)}else console.warn(e)}
+    busy.delete(j);tick()}}));
+  if(err){await save();throw err}
+  // Músicas editadas no Nami durante a leitura: vale a edição, não o que tinha sido lido antes dela.
+  const cur=await DB.get('edits').catch(()=>null)||{};for(const t of tracks){const o=cur[t.id];if(o?.at>at){Object.assign(t,o.v,{tag:o.tag});keep[t.id]=o}}
   await DB.set('edits',keep).catch(()=>{}); // o OneDrive já releu as tags dos outros arquivos
-  const c=new Intl.Collator('pt-BR',{sensitivity:'base',numeric:true});
-  return tracks.sort((a,b)=>c.compare(a.title,b.title)||c.compare(a.artist,b.artist));
+  return sort();
 }
 
 /* ---------- fotos de artistas ---------- */

@@ -92,6 +92,8 @@ label{display:block;margin:20px 0 6px;font-weight:600;font-size:14px}
 #tabs [aria-selected=true]{color:var(--ink);font-weight:600}#tabs [aria-selected=true] .ms{color:var(--pri);font-variation-settings:"FILL" 1}
 #bar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:20px 0 12px;color:var(--dim);font-size:13px}
 #count{margin-right:auto}
+#scanS{margin:16px 0 0;color:var(--dim);font-size:13px}
+#menu small{display:block;font-size:12px;font-weight:400;color:var(--dim)}
 #bar button{min-height:38px;font-size:13px}
 #sort{background:var(--high);border:1px solid transparent;border-radius:999px;min-height:38px;padding:0 12px;color:var(--ink);font-size:13px;font-weight:600}
 #groupHead{display:flex;gap:12px;align-items:center;margin-top:20px}#groupHead h2{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 24px/30px var(--head)}
