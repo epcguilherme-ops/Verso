@@ -160,11 +160,8 @@ async function adbAlbum(artist,album){
 }
 let mbNext=0;
 async function mbAlbum(artist,album){
-  const w=Math.max(0,mbNext-Date.now());mbNext=Math.max(Date.now(),mbNext)+1200;if(w)await sleep(w);
-  const q=v=>'"'+v.replace(/[\\"]/g,' ')+'"';
-  const r=await fetch('https://musicbrainz.org/ws/2/release-group/?'+new URLSearchParams({query:'releasegroup:'+q(album)+(artist?' AND artist:'+q(artist):''),fmt:'json',limit:'5'}));
-  if(!r.ok)throw new Error('MusicBrainz '+r.status);
-  const g=((await r.json())['release-groups']||[]).find(x=>x.score>=90&&norm(x.title)===norm(album));
+  const j=await mbGet('release-group/?'+new URLSearchParams({query:'releasegroup:'+mbq(album)+(artist?' AND artist:'+mbq(artist):''),fmt:'json',limit:'5'}),true);
+  const g=(j['release-groups']||[]).find(x=>x.score>=90&&squash(x.title)===squash(album));
   if(!g)return null;
   return{img:'https://coverartarchive.org/release-group/'+g.id+'/front-500',year:+(g['first-release-date']||'').slice(0,4)||0};
 }
@@ -178,35 +175,66 @@ async function albumOnline(artist,album){
 /* ---------- pesquisar informações (botão Pesquisar) ---------- */
 // Junta o que a internet tem sobre o álbum e o artista: capas, fotos, textos e dados.
 const ptEn=(o,k)=>(o?.[k+'PT']||o?.[k+'EN']||'').trim();
+// A Wikipédia pede que apps se identifiquem; sem isso ela recusa com "muitas consultas".
+const WIKI_UA={'Api-User-Agent':'Nami/1.0 (https://github.com/epcguilherme-ops/verso)'};
 async function wikiPage(q,test){ // primeiro verbete da busca que passa no teste; português antes de inglês
   for(const lang of ['pt','en']){
-    const r=await fetch(`https://${lang}.wikipedia.org/w/api.php?`+new URLSearchParams({action:'query',list:'search',srsearch:q,srlimit:'3',format:'json',origin:'*'}));
+    const r=await fetch(`https://${lang}.wikipedia.org/w/api.php?`+new URLSearchParams({action:'query',list:'search',srsearch:q,srlimit:'3',format:'json',origin:'*'}),{headers:WIKI_UA});
     if(!r.ok)continue;const hits=(await r.json())?.query?.search||[];
     for(const h of hits){
-      const s=await fetch(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(h.title.replace(/ /g,'_'))}`);
+      const s=await fetch(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(h.title.replace(/ /g,'_'))}`,{headers:WIKI_UA});
       if(!s.ok)continue;const j=await s.json();if(j.type!=='standard'||!test(j))continue;
       return{text:j.extract||'',url:j.content_urls?.desktop?.page,img:j.originalimage&&Math.max(j.originalimage.width,j.originalimage.height)<=2200?j.originalimage.source:j.thumbnail?.source,thumb:j.thumbnail?.source};
     }
   }
   return null;
 }
-async function mbCovers(artist,album){
-  const w=Math.max(0,mbNext-Date.now());mbNext=Math.max(Date.now(),mbNext)+1200;if(w)await sleep(w);
-  const q=v=>'"'+v.replace(/[\\"]/g,' ')+'"';
-  const r=await fetch('https://musicbrainz.org/ws/2/release-group/?'+new URLSearchParams({query:'releasegroup:'+q(album)+(artist?' AND artist:'+q(artist):''),fmt:'json',limit:'6'}));
-  if(!r.ok)throw new Error('MusicBrainz '+r.status);
-  const l=((await r.json())['release-groups']||[]).filter(x=>x.score>=80).slice(0,4);
+// MusicBrainz: uma consulta por segundo; quando está ocupado (503) espera e tenta de novo.
+let mbFg=0; // buscas pedidas por você passam na frente das capas que o app procura sozinho
+async function mbGet(path,bg){
+  if(!bg)mbFg++;
+  try{for(let n=0;;n++){
+    while(bg&&mbFg)await sleep(1500);
+    const w=Math.max(0,mbNext-Date.now());mbNext=Math.max(Date.now(),mbNext)+1200;if(w)await sleep(w);
+    let r;try{r=await fetch('https://musicbrainz.org/ws/2/'+path)}catch(e){r=null;if(n>=5)throw e}
+    if(r?.ok)return r.json();
+    if(r&&r.status!==503&&r.status!==429)throw new Error('MusicBrainz '+r.status);
+    if(n>=5)throw new Error('MusicBrainz ocupado');
+    mbNext=Math.max(mbNext,Date.now()+1500*(n+1));
+  }}finally{if(!bg)mbFg--}
+}
+const squash=s=>norm(s).replace(/ /g,''); // "Araketu" = "Ara Ketu"
+const inName=(t,w)=>squash(t).includes(squash(w));
+const mbq=v=>'"'+v.replace(/[\\"]/g,' ')+'"';
+// Artista no MusicBrainz, aceitando outras grafias (alias): "Araketu" acha "Ara Ketu".
+const MBA=new Map();
+function mbArtist(name){
+  const k=squash(name);if(!k||NOPHOTO.test(name))return Promise.resolve(null);
+  if(!MBA.has(k))MBA.set(k,mbGet('artist/?'+new URLSearchParams({query:name,fmt:'json',limit:'5'})).then(j=>{
+    const l=(j.artists||[]).filter(a=>a.score>=85),ok=a=>squash(a.name)===k||squash(a['sort-name']||'')===k||(a.aliases||[]).some(x=>squash(x.name)===k);
+    const a=l.find(ok)||(l[0]?.score===100?l[0]:null);if(!a)return null;
+    const ls=a['life-span']||{},tags=(a.tags||[]).sort((x,y)=>y.count-x.count).slice(0,3).map(t=>t.name);
+    return{id:a.id,name:a.name,country:a.area?.name||a.country||'',begin:(ls.begin||'').slice(0,4),group:a.type==='Group',tags,dis:a.disambiguation||''}}).catch(e=>{MBA.delete(k);throw e}));
+  return MBA.get(k);
+}
+async function mbCovers(arid,artist,album){
+  const j=await mbGet('release-group/?'+new URLSearchParams({query:'releasegroup:'+mbq(album)+(arid?' AND arid:'+arid:artist?' AND artist:'+mbq(artist):''),fmt:'json',limit:'6'}));
+  let l=(j['release-groups']||[]).filter(x=>x.score>=80);const a=squash(album);
+  if(arid&&!l.some(x=>squash(x.title)===a)){ // "Araketu" = "Ara Ketu": procura entre os discos do artista
+    const k=await mbGet('release-group/?'+new URLSearchParams({query:'arid:'+arid,fmt:'json',limit:'100'})).catch(()=>({}));
+    l=[...(k['release-groups']||[]).filter(x=>squash(x.title)===a),...l]}
+  l=l.slice(0,4);
   return{year:+(l[0]?.['first-release-date']||'').slice(0,4)||0,type:l[0]?.['primary-type']||'',
     imgs:l.map(g=>({img:'https://coverartarchive.org/release-group/'+g.id+'/front-500',thumb:'https://coverartarchive.org/release-group/'+g.id+'/front-250',src:'Cover Art Archive'})),
     url:l[0]&&'https://musicbrainz.org/release-group/'+l[0].id};
 }
-const inName=(t,w)=>norm(t).includes(norm(w));
 async function searchAlbum(artist,album){
   if(NOPHOTO.test(artist||''))artist='';album=albumName(album||'');if(!album)return null;
+  const M=artist?await mbArtist(artist).catch(e=>{console.warn(e);return null}):null,ar=M?.name||artist;
   const [a,m,w]=await Promise.all([
-    artist?adbAlbumRaw(artist,album).catch(e=>{console.warn(e);return null}):null,
-    mbCovers(artist,album).catch(e=>{console.warn(e);return null}),
-    wikiPage(`"${album}" ${artist} álbum`,j=>inName(j.title,album)&&/(album|álbum|disco|ep|trilha|soundtrack|compila)/i.test(j.description||j.extract?.slice(0,200)||'')).catch(e=>{console.warn(e);return null})]);
+    artist?adbAlbumRaw(artist,album).then(x=>x||(ar!==artist?adbAlbumRaw(ar,album):null)).catch(e=>{console.warn(e);return null}):null,
+    mbCovers(M?.id,ar,album).catch(e=>{console.warn(e);return null}),
+    wikiPage(`${album} ${ar} álbum`,j=>inName(j.title,album)&&/(album|álbum|disco|ep|trilha|soundtrack|compila)/i.test(j.description||j.extract?.slice(0,200)||'')).catch(e=>{console.warn(e);return null})]);
   const imgs=[];
   if(a?.strAlbumThumb)imgs.push({img:a.strAlbumThumb,thumb:a.strAlbumThumb+'/medium',src:'TheAudioDB'});
   if(m)imgs.push(...m.imgs);
@@ -217,36 +245,41 @@ async function searchAlbum(artist,album){
 }
 async function searchArtist(name){
   if(!name||NOPHOTO.test(name))return null;
+  const M=await mbArtist(name).catch(e=>{console.warn(e);return null}),nm=M?.name||name;
   const [a,w]=await Promise.all([
-    adbArtist(name).catch(e=>{console.warn(e);return null}),
-    wikiPage(name,j=>inName(j.title,name)&&MUSICAL.test((j.description||'')+' '+(j.extract||'').slice(0,200))).catch(e=>{console.warn(e);return null})]);
+    adbArtist(name).then(x=>x||(nm!==name?adbArtist(nm):null)).catch(e=>{console.warn(e);return null}),
+    wikiPage(nm,j=>(inName(j.title,nm)||inName(j.title,name))&&MUSICAL.test((j.description||'')+' '+(j.extract||'').slice(0,200))).catch(e=>{console.warn(e);return null})]);
   const imgs=[];
   for(const k of ['strArtistThumb','strArtistFanart','strArtistFanart2','strArtistFanart3','strArtistFanart4','strArtistWideThumb'])
     if(a?.[k])imgs.push({img:a[k],thumb:a[k]+'/medium',src:'TheAudioDB'});
   if(w?.img)imgs.push({img:w.img,thumb:w.thumb||w.img,src:'Wikipédia'});
   const born=a?.intFormedYear||a?.intBornYear,text=ptEn(a,'strBiography');
-  const facts=[a?.strCountry,born&&born!=='0'&&(a.intFormedYear?'desde ':'nasceu em ')+born,a?.strGenre,a?.strStyle].filter(Boolean);
-  const out={imgs,facts:[...new Set(facts)],text:text||w?.text||'',textSrc:text?'TheAudioDB':w?.text?'Wikipédia':'',logo:a?.strArtistLogo||'',
-    links:[w?.url&&{t:'Wikipédia',u:w.url},a?.strWebsite&&{t:'Site oficial',u:/^https?:/.test(a.strWebsite)?a.strWebsite:'https://'+a.strWebsite}].filter(Boolean)};
+  const facts=[a?.strCountry||M?.country,born&&born!=='0'?(a.intFormedYear?'desde ':'nasceu em ')+born:M?.begin&&(M.group?'desde ':'nasceu em ')+M.begin,a?.strGenre,a?.strStyle,...(a?[]:M?.tags||[])].filter(Boolean);
+  const out={imgs,facts:[...new Set(facts)],text:text||w?.text||'',textSrc:text?'TheAudioDB':w?.text?'Wikipédia':'',logo:a?.strArtistLogo||'',as:M&&nm!==name?nm:'',
+    links:[w?.url&&{t:'Wikipédia',u:w.url},M&&{t:'MusicBrainz',u:'https://musicbrainz.org/artist/'+M.id},a?.strWebsite&&{t:'Site oficial',u:/^https?:/.test(a.strWebsite)?a.strWebsite:'https://'+a.strWebsite}].filter(Boolean)};
   return imgs.length||out.text||out.facts.length?out:null;
 }
 
 /* ---------- edições do disco (como "Procurar informações do álbum" do Media Player) ---------- */
-async function mbGet(path){
-  const w=Math.max(0,mbNext-Date.now());mbNext=Math.max(Date.now(),mbNext)+1200;if(w)await sleep(w);
-  const r=await fetch('https://musicbrainz.org/ws/2/'+path);
-  if(r.status===503){mbNext=Date.now()+3e3;throw new Error('MusicBrainz ocupado')}
-  if(!r.ok)throw new Error('MusicBrainz '+r.status);return r.json();
-}
 const credit=ac=>(ac||[]).map(c=>(c.name||c.artist?.name||'')+(c.joinphrase||'')).join('').trim();
-async function mbReleases(artist,album){ // edições que batem com o nome; até 12, da mais provável para a menos
-  if(NOPHOTO.test(artist||''))artist='';album=albumName(album||'');if(!album)return[];
-  const q=v=>'"'+v.replace(/[\\"]/g,' ')+'"';
-  const j=await mbGet('release/?'+new URLSearchParams({query:'release:'+q(album)+(artist?' AND artist:'+q(artist):''),fmt:'json',limit:'25'}));
-  return (j.releases||[]).filter(x=>x.score>=70).slice(0,12).map(x=>({id:x.id,title:x.title,artist:credit(x['artist-credit']),date:x.date||'',year:+(x.date||'').slice(0,4)||0,
-    country:x.country||'',label:x['label-info']?.[0]?.label?.name||'',tracks:x['track-count']||(x.media||[]).reduce((n,m)=>n+(m['track-count']||0),0),
-    format:[...new Set((x.media||[]).map(m=>m.format).filter(Boolean))].join(' + '),discs:(x.media||[]).length||1,type:x['release-group']?.['primary-type']||'',
-    status:x.status||'',thumb:'https://coverartarchive.org/release/'+x.id+'/front-250',img:'https://coverartarchive.org/release/'+x.id+'/front-500'}));
+const relOf=x=>({id:x.id,title:x.title,artist:credit(x['artist-credit']),date:x.date||'',year:+(x.date||'').slice(0,4)||0,
+  country:x.country||'',label:x['label-info']?.[0]?.label?.name||'',tracks:x['track-count']||(x.media||[]).reduce((n,m)=>n+(m['track-count']||0),0),
+  format:[...new Set((x.media||[]).map(m=>m.format).filter(Boolean))].join(' + '),discs:(x.media||[]).length||1,type:x['release-group']?.['primary-type']||'',
+  status:x.status||'',thumb:'https://coverartarchive.org/release/'+x.id+'/front-250',img:'https://coverartarchive.org/release/'+x.id+'/front-500'});
+// Edições que batem com o nome, da mais provável para a menos. Se o nome do disco não bate com nenhuma,
+// mostra as do artista com nome parecido (ou todas), para você achar a certa.
+async function mbReleases(artist,album){
+  if(NOPHOTO.test(artist||''))artist='';album=albumName(album||'');if(!album)return{list:[]};
+  const M=artist?await mbArtist(artist).catch(()=>null):null;
+  const j=await mbGet('release/?'+new URLSearchParams({query:'release:'+mbq(album)+(M?' AND arid:'+M.id:artist?' AND artist:'+mbq(artist):''),fmt:'json',limit:'25'}));
+  let l=(j.releases||[]).filter(x=>x.score>=70),all=false;
+  if(M){ // também as edições do artista com o nome parecido ("Araketu" = "Ara Ketu"), que a busca por nome não acha
+    const k=await mbGet('release/?'+new URLSearchParams({query:'arid:'+M.id,fmt:'json',limit:'100'})).catch(e=>{if(!l.length)throw e;return{}}),r=k.releases||[],a=squash(album);
+    const near=r.filter(x=>{const t=squash(x.title);return t===a||t.includes(a)||a.includes(t)}),ids=new Set(l.map(x=>x.id));
+    near.sort((x,y)=>(squash(y.title)===a)-(squash(x.title)===a));l=[...l,...near.filter(x=>!ids.has(x.id))];
+    if(!l.length&&r.length){l=r;all=true}
+  }
+  return{list:l.slice(0,all?40:12).map(relOf),as:M&&M.name!==artist?M.name:'',all};
 }
 async function mbRelease(id){ // faixas da edição escolhida
   const x=await mbGet('release/'+encodeURIComponent(id)+'?'+new URLSearchParams({inc:'recordings artist-credits labels release-groups',fmt:'json'}));
