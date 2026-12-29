@@ -316,16 +316,19 @@ const ART={got:new Map(),run:new Map(),wait:new Map()};
 function photo(R,kind,cls){
   const d=document.createElement('div');d.className='cov art'+(cls?' '+cls:'');d.style.setProperty('--h',hue(R.name));
   d.dataset.ini=(R.name.match(/[\p{L}\p{N}]+/gu)||['♪']).slice(0,2).map(w=>w[0]).join('').toUpperCase();d._R=R;d._kind=kind;
-  const g=ART.got.get(R.name);if(g!==undefined){if(g)setPhoto(d,g)}else artSeen.observe(d);
+  const g=ART.got.get(R.name);if(g!==undefined){if(g)setPhoto(d,g);else albumPhoto(d,R)}else artSeen.observe(d);
   return d;
 }
+// Artista sem foto em lugar nenhum: mostra a capa de um disco dele, em vez das iniciais.
+function albumPhoto(d,R){const A=R.albums?.find(a=>COV.url.get(a.key))||R.albums?.[0];if(!A)return;
+  getCover(A).then(u=>{if(u&&d.isConnected&&!d.classList.contains('has'))setPhoto(d,{thumb:u,fan:u})}).catch(()=>{})}
 function setPhoto(d,g){const u=g[d._kind]||g.thumb||g.fan;if(!u)return;const i=new Image();i.alt='';i.decoding='async';i.referrerPolicy='no-referrer';
   i.onload=()=>d.classList.add('has');i.onerror=()=>{i.remove();d.classList.remove('has')};i.src=u;d.replaceChildren(i)}
 const artSeen=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){const d=e.target;artSeen.unobserve(d);const k=d._R.name;
   if(!ART.wait.has(k))ART.wait.set(k,new Set());ART.wait.get(k).add(d);getPhoto(d._R)}},{rootMargin:'300px'});
 function getPhoto(R){
   if(!ART.run.has(R.name))ART.run.set(R.name,fetchPhoto(R).then(g=>{if(g!==undefined)ART.got.set(R.name,g);
-    for(const d of ART.wait.get(R.name)||[])if(d.isConnected&&g)setPhoto(d,g);ART.wait.delete(R.name)}).finally(()=>ART.run.delete(R.name)));
+    for(const d of ART.wait.get(R.name)||[])if(d.isConnected){if(g)setPhoto(d,g);else if(g===null)albumPhoto(d,R)}ART.wait.delete(R.name)}).finally(()=>ART.run.delete(R.name)));
   return ART.run.get(R.name);
 }
 async function fetchPhoto(R){ // undefined = tentar de novo depois
