@@ -6,12 +6,12 @@
 <title>Nami</title>
 <meta name="theme-color" content="#eceef2">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https:; media-src https: blob:; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https:; media-src https: blob:; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css?v=36">
-<script src="tema.js?v=36"></script>
+<link rel="stylesheet" href="app.css?v=37">
+<script src="tema.js?v=37"></script>
 </head>
 <body>
 <main id="setup" class="page" hidden>
@@ -154,6 +154,16 @@
     <button id="edPermNo" type="button" class="wide">Agora não</button>
   </div>
   <form id="edForm">
+    <div id="edIdBox" class="rel"><button type="button" id="edId" class="relGo"><span class="ms" aria-hidden="true">travel_explore</span> Descobrir pelo som</button>
+      <p class="note">O Nami escuta o começo do arquivo e procura artista, álbum e nome da música, mesmo sem nada escrito nele.</p>
+      <div id="edKeys" hidden>
+        <p class="note">O AcoustID, que reconhece as músicas, é grátis e pede duas chaves. Elas ficam só neste aparelho.</p>
+        <div id="acAppBox"><label for="acApp">Chave do aplicativo</label><input id="acApp" autocomplete="off" spellcheck="false">
+          <a href="https://acoustid.org/new-application" target="_blank" rel="noopener">Criar a chave do aplicativo</a></div>
+        <label for="acUser">Sua chave pessoal</label><input id="acUser" autocomplete="off" spellcheck="false">
+        <a href="https://acoustid.org/api-key" target="_blank" rel="noopener">Ver a sua chave pessoal</a>
+        <button type="button" id="acSave" class="wide">Guardar e procurar</button></div>
+      <div id="edIdOut" role="status"></div></div>
     <div id="edFileBox"><label for="edFile">Nome do arquivo</label>
       <div class="row"><input id="edFile" autocomplete="off" spellcheck="false"><span id="edExt"></span></div>
       <button type="button" id="edSug" class="link">Usar número da faixa e nome da música</button></div>
@@ -191,6 +201,6 @@
 
 <div id="toast" role="status"></div>
 <audio id="audio" preload="auto"></audio><audio id="audio2" preload="auto"></audio>
-<script src="core.js?v=36"></script><script src="app.js?v=36"></script>
+<script src="core.js?v=37"></script><script src="app.js?v=37"></script>
 </body>
 </html>

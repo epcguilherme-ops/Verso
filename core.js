@@ -612,5 +612,63 @@ async function fileTags(k){
   const a={title:g('TIT2'),artist:g('TPE1'),albumArtist:g('TPE2'),album:g('TALB'),year:+(g('TDRC')||g('TYER')).slice(0,4)||0,track:parseInt(g('TRCK'))||0,disc:parseInt(g('TPOS'))||0};
   const t=toTrack({...k,audio:a},'');return{...o,title:t.title,artist:t.artist,aa:t.aa,album:t.album,year:t.year,track:t.track,disc:t.disc};
 }
+/* ---------- descobrir a música pelo som (AcoustID) ---------- */
+// Chave do aplicativo no AcoustID: pode ficar no código. A chave da pessoa nunca: fica só no aparelho (LS acUser).
+const AC_APP='';
+const acKeys=()=>({client:AC_APP||LS.get('acApp')||'',user:LS.get('acUser')||''});
+let FPM=null;
+// Lê o começo da música e calcula a impressão digital do som, no próprio aparelho. O AcoustID usa os 2 primeiros minutos.
+async function fingerprint(t){
+  const it=await item(t.id),url=it['@microsoft.graph.downloadUrl'],size=it.size||0;let b;
+  if(/\.mp3$/i.test(it.name)){ // MP3 dá para ler só um pedaço: etiqueta + 2 minutos a 320 kbps
+    const h=await firstBytes(url,10),tag=h.length===10&&h[0]===73&&h[1]===68&&h[2]===51?10+((h[6]&127)<<21|(h[7]&127)<<14|(h[8]&127)<<7|h[9]&127):0;
+    b=await firstBytes(url,Math.min(size||Infinity,tag+5.5e6));
+  }else{const r=await fetch(url);if(!r.ok)throw new Error('Leitura '+r.status);b=new Uint8Array(await r.arrayBuffer())}
+  const cut=size>b.length,dur=t.dur||it.audio?.duration/1e3||(cut?mp3Dur(b,ID3.read(b).end,size):0);
+  let a;try{a=await new OfflineAudioContext(1,1,44100).decodeAudioData(b.slice().buffer)}catch(e){console.warn(e);throw new Error('Este aparelho não conseguiu abrir o som deste arquivo.')}
+  FPM??=import('./fp/chromaprint.js').then(m=>m.default()).catch(e=>{FPM=null;throw e});
+  const M=await FPM,sr=a.sampleRate,ch=Math.min(2,a.numberOfChannels),n=Math.min(a.length,120*sr),d=[...Array(ch)].map((_,c)=>a.getChannelData(c)),STEP=65536;
+  const ctx=M._chromaprint_new(1),p=M._malloc(STEP*ch*2),out=M._malloc(4);
+  try{
+    let ok=M._chromaprint_start(ctx,sr,ch);
+    for(let i=0;ok&&i<n;i+=STEP){const k=Math.min(STEP,n-i),q=new Int16Array(k*ch);
+      for(let c=0;c<ch;c++)for(let j=0;j<k;j++)q[j*ch+c]=Math.max(-1,Math.min(1,d[c][i+j]))*32767;
+      M.HEAP16.set(q,p/2);ok=M._chromaprint_feed(ctx,p,k*ch)}
+    if(!ok||!M._chromaprint_finish(ctx)||!M._chromaprint_get_fingerprint(ctx,out))throw new Error('Não deu para analisar o som.');
+    const s=M.HEAP32[out/4],fp=M.UTF8ToString(s);M._free(s);
+    return{fp,dur:Math.round(dur||a.duration)};
+  }finally{M._free(p);M._free(out);M._chromaprint_free(ctx)}
+}
+async function acoustid(f){
+  const k=acKeys();
+  for(let n=0;;n++){
+    const r=await fetch('https://api.acoustid.org/v2/lookup',{method:'POST',body:new URLSearchParams({client:k.client,user:k.user,duration:f.dur,fingerprint:f.fp,meta:'recordings releasegroups',format:'json'})});
+    const j=await r.json().catch(()=>({}));if(j.status==='ok')return j.results||[];
+    const c=j.error?.code;if((r.status===429||c===14)&&n<3){await sleep(2000*(n+1));continue}
+    const e=new Error(r.status===429||c===14?'O AcoustID está ocupado agora. Tente de novo daqui a um minuto.':'AcoustID: '+(j.error?.message||r.status));
+    e.key=/key/i.test(j.error?.message||'');throw e;
+  }
+}
+const names=l=>(l||[]).map((a,i)=>a.name+(a.joinphrase??(i<l.length-1?', ':''))).join('');
+// Respostas do AcoustID viram opções {rec,title,artist,rg,album,aa,type}: o disco que você já tem e os álbuns de estúdio primeiro.
+function acList(res,t){
+  const m=new Map();
+  for(const r of res)if(r.score>=.5)for(const c of r.recordings||[]){if(!c.title)continue;
+    const artist=names(c.artists),gs=c.releasegroups?.length?c.releasegroups:[{}];
+    for(const g of gs){const sec=g.secondarytypes||[],k=[squash(c.title),squash(artist),g.id||''].join('|');
+      const s=r.score*4+(t.album&&g.title&&squash(albumName(t.album))===squash(g.title)?3:0)+(g.type==='Album'&&!sec.length?1:0)-(sec.includes('Compilation')?.5:0)
+        +(squash(clean(t.title))===squash(c.title)?1:0)+(g.id?0:-2);
+      const o={s,score:r.score,rec:c.id,title:c.title,artist,rg:g.id||'',album:g.title||'',aa:names(g.artists)||artist,type:sec.includes('Compilation')?'coletânea':sec.includes('Live')?'ao vivo':g.type==='Single'?'single':g.type==='EP'?'EP':''};
+      if(!m.has(k)||m.get(k).s<s)m.set(k,o)}}
+  return[...m.values()].sort((a,b)=>b.s-a.s).slice(0,12);
+}
+// Número da faixa, disco e ano da opção escolhida, pelo MusicBrainz ({} se não achar).
+async function acMore(o){
+  if(!o.rg)return{};
+  const j=await mbGet('recording/'+encodeURIComponent(o.rec)+'?'+new URLSearchParams({inc:'releases release-groups media',fmt:'json'}));
+  const l=(j.releases||[]).filter(r=>r['release-group']?.id===o.rg).sort((a,b)=>(b.status==='Official')-(a.status==='Official')||(a.date||'9').localeCompare(b.date||'9')),r=l[0];if(!r)return{};
+  const ms=r.media||[],m=ms.find(m=>(m.tracks||m.track||[]).length),t=m&&(m.tracks||m.track)[0];
+  return{year:+(r['release-group']['first-release-date']||r.date||'').slice(0,4)||0,track:t?t.position||parseInt(t.number)||(m['track-offset']??-1)+1:0,disc:m&&m.position>1?m.position:0};
+}
 const BADNAME=/[\\/:*?"<>|]|^\s|[\s.]$/;
 const rename=(id,name)=>graph('/me/drive/items/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({name,'@microsoft.graph.conflictBehavior':'fail'}),headers:{'Content-Type':'application/json'}});
