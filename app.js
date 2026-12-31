@@ -591,7 +591,7 @@ async function openEdit(o){
     :{artist:same(x=>x.artist)??'',aa:A.artist,album:A.title,disc:num(same(x=>x.disc)),year:num(A.year)};
   o.old={};for(const k of F){$(k).value=val[KEY[k]]??'';$(k).disabled=false;$(k).classList.remove('sug');if(t||!['edTrack','edTitle'].includes(k))o.old[KEY[k]]=$(k).value}
   $('edDisc').placeholder=$('edArtist').placeholder=t?'':'vários';if(!t){if(val.disc)$('edDisc').placeholder='';if(val.artist)$('edArtist').placeholder=''}
-  $('edTrackSug').hidden=true;
+  $('edTrackSug').hidden=true;$('edIdBox').hidden=!t||!isMp3(t);$('edKeys').hidden=true;$('edIdOut').replaceChildren();$('edId').disabled=false;
   if(t){$('edFile').value='';$('edExt').textContent='';
     if(!t.name)try{const j=await item(t.id);t.name=j.name;t.tag??=j.cTag}catch(e){fail(e)}
     if(ED!==o)return;
@@ -632,6 +632,39 @@ function editErr(e){
   if(e.status===403||e.code==='accessDenied'){LS.del('rw');$('edForm').hidden=true;$('edPerm').hidden=false;return}
   $('edErr').textContent=e.status===409||e.code==='nameAlreadyExists'?'Já existe um arquivo com esse nome nesta pasta.':
     e.status===412?'O arquivo mudou no OneDrive enquanto você editava. Feche e tente de novo.':e instanceof TypeError?'Sem conexão. Verifique a internet.':e.message;
+}
+// Descobrir pelo som: lista o que o AcoustID reconheceu; tocar numa opção preenche os campos, e só Salvar grava no arquivo.
+function acAsk(msg){$('edIdOut').replaceChildren(...msg?[el('p','err',msg)]:[]);$('acAppBox').hidden=!!AC_APP;$('acApp').value=LS.get('acApp')||'';$('acUser').value=LS.get('acUser')||'';$('edKeys').hidden=false}
+$('acSave').onclick=()=>{LS.set('acApp',$('acApp').value.trim());LS.set('acUser',$('acUser').value.trim());$('edId').click()};
+for(const i of ['acApp','acUser'])$(i).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('acSave').click()}});
+$('edId').onclick=async()=>{
+  const o=ED,t=o?.t;if(!t)return;const k=acKeys(),out=$('edIdOut'),say=(s,c='note busy')=>out.replaceChildren(el('p',c,s));
+  if(!k.client||!k.user)return acAsk($('edKeys').hidden?'':'Preencha as chaves para continuar.');
+  $('edKeys').hidden=true;$('edId').disabled=true;
+  try{
+    say('Escutando a música…');o.fp??=await fingerprint(t);if(ED!==o)return;
+    say('Procurando no AcoustID…');const l=acList(await acoustid(o.fp),t);if(ED!==o)return;
+    if(!l.length)return say('O AcoustID não conhece esta gravação. Você pode preencher os campos à mão.','note');
+    const ul=el('ul','rels');
+    for(const x of l){const li=el('li'),b=el('button'),s=el('span','rt');b.type='button';
+      s.append(el('b','',x.title),el('small','',x.artist),el('small','',[x.album,x.type].filter(Boolean).join(' · ')||'sem álbum'));
+      b.append(s);b.setAttribute('aria-pressed',false);b.onclick=()=>acUse(o,x,ul,b);li.append(b);ul.append(li)}
+    out.replaceChildren(el('p','note','Toque na opção certa para preencher os campos. Nada muda no arquivo até você salvar.'),ul,el('p','note'));
+  }catch(e){if(ED!==o)return;console.warn(e);if(e instanceof LoginNeeded)fail(e);else if(e.key)acAsk('O AcoustID não aceitou as chaves. Confira as duas e tente de novo.');else say(e instanceof TypeError?'Não deu para conectar. Verifique a internet e tente de novo.':e.message,'err')}
+  finally{if(ED===o)$('edId').disabled=false}
+};
+async function acUse(o,x,ul,b){
+  for(const q of ul.querySelectorAll('button'))q.setAttribute('aria-pressed',q===b);
+  const put=v=>{for(const k of F)if(v[KEY[k]]!==undefined){$(k).value=v[KEY[k]];$(k).classList.toggle('sug',$(k).value!==o.old[KEY[k]])}};
+  const same=x.album&&squash(albumName(o.old.album))===squash(x.album),note=ul.nextSibling,run=o.idRun=(o.idRun||0)+1; // mesmo disco: não mexe no que já está certo
+  put({track:o.old.track,disc:o.old.disc,year:o.old.year,aa:o.old.aa,album:o.old.album});
+  put({title:x.title,...x.artist?{artist:x.artist}:{},...x.album&&!same?{album:x.album,aa:x.aa}:{},...same&&!o.old.aa?{aa:x.aa}:{}});trackSug(true);
+  if(!x.rg){note.textContent='Campos preenchidos. Confira abaixo e toque em Salvar.';return}
+  note.textContent='Campos preenchidos. Procurando o ano e o número da faixa…';let m=null;
+  try{m=await acMore(x)}catch(e){console.warn(e)}
+  if(ED!==o||run!==o.idRun)return;
+  if(m){const v={};for(const k of ['track','disc','year'])if(m[k]&&!(same&&o.old[k]))v[k]=String(m[k]);put(v);trackSug()}
+  note.textContent=m?'Campos preenchidos. Confira abaixo e toque em Salvar.':'O ano e a faixa não vieram (MusicBrainz ocupado). O resto está preenchido: confira e toque em Salvar.';
 }
 async function remember(t,j){ // guarda o que foi gravado até o OneDrive reler as tags do arquivo
   const ed=await DB.get('edits').catch(()=>null)||{};t.tag=j?.cTag||t.tag;

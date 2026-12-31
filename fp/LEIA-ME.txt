@@ -1,0 +1,3 @@
+chromaprint.js e chromaprint.wasm: Chromaprint (https://acoustid.org/chromaprint, LGPL 2.1 ou posterior)
+compilado para WebAssembly, copiado sem mudanças do pacote npm @unimusic/chromaprint 0.1.4
+(https://github.com/unimusic-app/unimusic-chromaprint, MIT, Copyright (c) 2025 Im-Beast).

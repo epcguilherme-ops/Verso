@@ -64,6 +64,7 @@ Toque no **✎** ao lado de uma música (ou na tela da música tocando) para mud
 Na página do álbum, **✎ Editar** muda artista, artista do álbum, álbum, número do disco e ano de todas as faixas de uma vez, e mostra a lista de faixas para mudar número, título e nome do arquivo de cada uma (com atalhos para numerar em ordem e montar os nomes dos arquivos).
 As informações são gravadas dentro da MP3 (tags ID3), no próprio OneDrive, então valem também em outros players. Capa, gênero e o som não mudam.
 Na primeira edição o app pede permissão para alterar arquivos: você vai para a tela da Microsoft, aceita e volta.
+Se o arquivo não tem as informações, ou elas estão erradas, toque em **Descobrir pelo som** na edição da música. O Nami lê o começo do arquivo, calcula no aparelho uma impressão digital do som (Chromaprint) e envia só ela, com a duração e as chaves, ao AcoustID. Escolha a opção certa, confira os campos preenchidos e toque em **Salvar**. Na primeira vez ele pede as duas chaves grátis do AcoustID (a do aplicativo e a sua pessoal), que ficam só no aparelho.
 Se a música tiver um `.lrc` com o mesmo nome, ele é renomeado junto. Arquivos que não são MP3 só podem ter o nome do arquivo trocado.
 
 ## Letras
